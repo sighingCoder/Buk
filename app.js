@@ -700,7 +700,10 @@ function refreshSettings(){
   document.getElementById('set-file-btn').style.display = FS_SUPPORTED ? '' : 'none';
   document.getElementById('set-file-off').style.display = fileHandle ? '' : 'none';
 }
-function settingsGoogle(){ document.getElementById('gate-status').textContent = ''; loadGoogle(); showGate('form'); }
+function settingsGoogle(){
+  document.getElementById('gate-status').textContent = '';
+  showGate('form');
+}
 function settingsFile(){ prepFileGate(); showGate('file'); }
 function disconnectGoogle(){
   if(!confirm('Disconnect cloud sync? Your data stays on this device and in the cloud.')) return;
