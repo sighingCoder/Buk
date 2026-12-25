@@ -178,16 +178,21 @@ textarea { resize: vertical; min-height: 88px; }
 .gate, .brief-box, .today-open { padding: 20px; margin-bottom: 20px; }
 .gate { text-align: center; }
 .gate p { color: var(--ink-dim); }
-.gate-spinner {
-  width: 28px;
-  height: 28px;
-  margin: 0 auto 12px;
-  border: 2px solid var(--line);
-  border-top-color: var(--cta);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin { to { rotate: 360deg; } }
+.loading-heading { font: 500 20px var(--serif); margin-bottom: 18px; }
+.skeleton-stack { display: grid; gap: 12px; max-width: 440px; margin: 0 auto 14px; text-align: left; }
+.skeleton-line, .skeleton-card { position: relative; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.skeleton-line { height: 12px; margin: 10px 0; }
+.skeleton-title { width: 48%; height: 19px; margin: 0 auto 4px; }
+.skeleton-copy { width: 76%; margin: 0 auto 8px; }
+.skeleton-card { padding: 10px 14px; border-radius: 12px; }
+.skeleton-card-small { padding-block: 5px; }
+.skeleton-medium { width: 42%; }
+.skeleton-wide { width: 88%; }
+.skeleton-short { width: 62%; }
+.skeleton-line::after, .skeleton-card::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.10), transparent); animation: skeleton-shimmer 1.35s ease-in-out infinite; }
+@keyframes skeleton-shimmer { to { transform: translateX(100%); } }
+.gate-loading-text { color: var(--ink-faint); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .skeleton-line::after, .skeleton-card::after { animation: none; } }
 
 .mode-row, .set-actions, .modal-actions, .moves, .car-nav {
   display: flex;
@@ -298,6 +303,12 @@ textarea { resize: vertical; min-height: 88px; }
 .grip { cursor: grab; touch-action: none; min-width: 44px; padding: 0; }
 .grip:active { cursor: grabbing; }
 .chapter-del:hover, .tab-delete:hover, .danger:hover { color: var(--overdue); border-color: var(--overdue); }
+.hold-delete { position: relative; isolation: isolate; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.hold-delete::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: color-mix(in srgb, var(--overdue) 72%, transparent); transition: width .95s linear; }
+.hold-delete.holding::before { width: 100%; }
+.hold-delete.holding { border-color: var(--overdue); color: var(--ink); }
+.hold-delete.hold-complete { border-color: var(--overdue); color: var(--overdue); }
+@media (prefers-reduced-motion: reduce) { .hold-delete::before { transition-duration: .15s; } }
 
 .status-select {
   appearance: none;
