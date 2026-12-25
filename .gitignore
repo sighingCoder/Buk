@@ -1,0 +1,5 @@
+# Local logbook data & backups (keep out of git)
+logbook-data.json
+logbook-backup-*.json
+*.bak
+.DS_Store
