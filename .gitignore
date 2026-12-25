@@ -3,12 +3,3 @@ logbook-data.json
 logbook-backup-*.json
 *.bak
 .DS_Store
-# Native app build output
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/gen/
-*.apk
-*.aab
-*.msi
-*.exe

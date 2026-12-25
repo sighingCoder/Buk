@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500&display=swap">
 <meta name="description" content="So you never lose Record!">
 <meta name="theme-color" content="#0d1015">
-<link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Buk">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Buk">
 <meta property="og:description" content="So you never lose Record!">
@@ -19,9 +19,9 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-<link rel="shortcut icon" type="image/png" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="shortcut icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
 </head>
 <body data-page="notes">
 
@@ -41,13 +41,13 @@
   <div class="gate" id="gate">
     <div id="gate-choice" style="display:none;">
       <h2>Set up your Buk</h2>
-      <p>Choose once — the app remembers it and won't ask again. You can connect or change Cloud sync any time from "Sync settings" at the bottom of the app.</p>
+      <p>Choose once — the app remembers it and won't ask again. You can add or change a Gist any time from "Sync settings" at the bottom of the app.</p>
       <div class="mode-row">
-        <button type="button" class="btn-main" onclick="chooseOnline()">Sign in with Google</button>
+        <button type="button" class="btn-main" onclick="chooseOnline()">Add GitHub Gist key</button>
         <button type="button" class="btn-main btn-alt" onclick="chooseLocal()">Continue locally</button>
       </div>
       <div class="status-line" id="choice-status"></div>
-      <div class="warn">Your logbook is always saved on this device first. When you’re signed in, changes sync while you’re online.</div>
+      <div class="warn">Your logbook is always saved on this device first. With a Gist connected, every change also uploads automatically while you're online; offline changes wait and upload the moment the connection returns.</div>
     </div>
     <div id="gate-loading">
       <div class="gate-spinner"></div>
@@ -56,28 +56,49 @@
     <div id="gate-settings" style="display:none;">
       <h2>Sync settings</h2>
       <div class="set-row">
-        <div class="set-label">Cloud sync</div>
+        <div class="set-label">GitHub Gist</div>
         <div class="set-state" id="set-gist-state"></div>
         <div class="set-actions">
-          <button type="button" class="btn-small" id="set-gist-btn" onclick="settingsGoogle()"></button>
-          <button type="button" class="btn-small danger" id="set-gist-off" onclick="disconnectGoogle()">Disconnect</button>
+          <button type="button" class="btn-small" id="set-gist-btn" onclick="settingsGist()"></button>
+          <button type="button" class="btn-small danger" id="set-gist-off" onclick="disconnectGist()">Disconnect</button>
         </div>
       </div>
-<button type="button" class="btn-main" style="margin-top:8px;" onclick="closeSettings()">Done</button>
+      <div class="set-row">
+        <div class="set-label">Local JSON file</div>
+        <div class="set-state" id="set-file-state"></div>
+        <div class="set-actions">
+          <button type="button" class="btn-small" id="set-file-btn" onclick="settingsFile()"></button>
+          <button type="button" class="btn-small danger" id="set-file-off" onclick="forgetFile()">Forget file</button>
+        </div>
+      </div>
+      <button type="button" class="btn-main" style="margin-top:8px;" onclick="closeSettings()">Done</button>
     </div>
-<div id="gate-form" style="display:none;">
-      <h2>Sign in to sync</h2>
-      <p>Your logbook is saved on this device first, then synced to your Google account.</p>
-      <button type="button" class="btn-main" onclick="connectGoogle()">Continue with Google</button>
+    <div id="gate-file" style="display:none;">
+      <h2>Choose your local file</h2>
+      <p>Your logbook is also kept as a real <code>.json</code> file on this computer, updated every time you change something — online or offline. Create <code>logbook-data.json</code> (for example next to this app) or open one you already have. You pick it once; the browser remembers it and may ask you to allow access again with a single click when you open the app.</p>
+      <div class="mode-row">
+        <button type="button" class="btn-main" onclick="pickNewFile()">Create new file</button>
+        <button type="button" class="btn-main btn-alt" onclick="pickExistingFile()">Open existing file</button>
+      </div>
+      <div class="status-line" id="file-status"></div>
+      <div><button type="button" class="link-btn" id="file-skip" onclick="skipFile()"></button></div>
+    </div>
+    <div id="gate-form" style="display:none;">
+      <h2>Connect your GitHub account</h2>
+      <p>Paste a personal access token (with <code>gist</code> scope). Your data is stored in a private Gist on your own GitHub account — nothing else can read it, and it syncs across every device where you paste this same token. The browser remembers it, so you only do this once.</p>
+      <label for="gh-token-input">GitHub token</label><br><input type="text" id="gh-token-input" autocomplete="off" spellcheck="false" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
+      <br>
+      <button type="button" class="btn-main" onclick="connectGithub()">Connect</button>
       <div><button type="button" class="link-btn" onclick="backFromStep()">&larr; Back</button></div>
-      <div class="status-line" id="gate-status" role="status"></div>
+      <div class="status-line" id="gate-status"></div>
+      <div class="warn">Don't have a token yet? On GitHub: Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token → check the <code>gist</code> box only → Generate.</div>
     </div>
   </div>
 
   <div class="app" id="app">
     <div class="tabs" id="tabs-bar"></div>
     <div id="views-container" role="tabpanel"></div>
-    <div class="footer-note" id="storage-status"></div>
+    <div class="footer-note" id="file-path-note"></div>
     <div class="footer-note">
       <button type="button" onclick="downloadBackup()">Download backup (.json)</button>
       <button type="button" onclick="openSettings()">Sync settings</button>
@@ -111,8 +132,7 @@
   </div>
 </div>
 
-<script type="module" src="/native-storage.js"></script>
-<script src="/app.js"></script>
+<script src="app.js"></script>
 <div id="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

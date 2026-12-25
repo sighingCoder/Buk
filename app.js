@@ -107,7 +107,8 @@ const GIST_DESCRIPTION = 'logbook-app-data (do not rename or delete)';
 const LS_STATE = 'logbook-local-state';
 const LS_DIRTY = 'logbook-dirty';
 const LS_SETUP = 'logbook-setup';
-let user = null;
+let ghToken = null;
+let gistId = null;
 let state = emptyState();
 let activeTabId = null;
 let overviewFilter = 'active';
@@ -157,68 +158,65 @@ function setDirty(v){
   else localStorage.removeItem(LS_DIRTY);
 }
 
-// ---- Firebase backend (Auth + Firestore) ----
-const FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyD0-GnHRgA9N3DM4QgpoiJIeXooJ8jeLj4',
-  authDomain: 'buktracker.firebaseapp.com',
-  projectId: 'buktracker',
-  storageBucket: 'buktracker.firebasestorage.app',
-  messagingSenderId: '174832475213',
-  appId: '1:174832475213:web:dec381a813e0def9ddd004'
-};
-const FB_CDN = 'https://www.gstatic.com/firebasejs/13.5.0/';
-const LS_LINK = 'logbook-google';
-let fb = null, fbLoading = false, choosing = false;
-function linked(){ return localStorage.getItem(LS_LINK) === '1'; }
-function live(){ return !!user; }
-async function loadFirebase(){
-  if(fb || fbLoading || !navigator.onLine) return;
-  fbLoading = true;
-  try{
-    const [app, au, fs] = await Promise.all(['app','auth','firestore-lite'].map(n => import(FB_CDN + 'firebase-' + n + '.js')));
-    const a = app.initializeApp(FIREBASE_CONFIG);
-    fb = { au, fs, auth: au.getAuth(a), db: fs.getFirestore(a) };
-    au.onAuthStateChanged(fb.auth, async u => {
-      await ready;                         // never sync before the device copy is loaded
-      if(choosing) return;
-      user = linked() ? u : user && u;
-      renderSyncStatus();
-      if(user) requestSync();
-    });
-  }catch(e){ console.error('firebase load failed', e); }
-  fbLoading = false;
+// ---- GitHub Gist backend ----
+function ghRequest(path, opts){
+  opts = opts || {};
+  const headers = Object.assign({
+    'Authorization': 'Bearer ' + ghToken,
+    'Accept': 'application/vnd.github+json'
+  }, opts.headers || {});
+  return fetch('https://api.github.com' + path, Object.assign({}, opts, { headers }));
 }
-setTimeout(loadFirebase); addEventListener('online', loadFirebase);
 
-// Must run directly from a click, or the browser blocks the popup.
-async function connectGoogle(){
-  const inApp = document.getElementById('app').classList.contains('active');
-  const say = m => { if(inApp) toast(m); else document.getElementById('gate-status').textContent = m; };
-  if(!navigator.onLine) return say(OFFLINE_MSG);
-  if(!fb){ loadFirebase(); return say('Sign-in is still loading. Try again in a moment.'); }
-  choosing = true;                         // hold auto-sync until the person has chosen
+async function findExistingGist(){
+  const res = await ghRequest('/gists?per_page=100');
+  if(!res.ok) throw new Error('list-failed:' + res.status);
+  const gists = await res.json();
+  const match = gists.find(g => g.files && g.files[GIST_FILENAME]);
+  return match ? match.id : null;
+}
+
+async function createGist(){
+  const res = await ghRequest('/gists', {
+    method: 'POST',
+    body: JSON.stringify({
+      description: GIST_DESCRIPTION,
+      public: false,
+      files: { [GIST_FILENAME]: { content: JSON.stringify(emptyState(), null, 2) } }
+    })
+  });
+  if(!res.ok) throw new Error('create-failed:' + res.status);
+  const data = await res.json();
+  return data.id;
+}
+
+async function connectGithub(){
+  const status = document.getElementById('gate-status');
+  const token = document.getElementById('gh-token-input').value.trim();
+  if(!token){ status.textContent = 'Paste a token first.'; return; }
+  if(!navigator.onLine){ status.textContent = OFFLINE_MSG; return; }
+  const prevToken = ghToken, prevGist = gistId;
+  status.textContent = 'Connecting…';
   try{
-    const u = (await fb.au.signInWithPopup(fb.auth, new fb.au.GoogleAuthProvider())).user;
-    if(!state.tabs.length) state = loadLocal() || state;
-    if(!(await fb.fs.getDoc(fb.fs.doc(fb.db, 'users', u.uid))).exists()){
-      const picked = await askStart();     // first login for this account
-      if(!picked){ await fb.au.signOut(fb.auth); return say('Sign-in cancelled. Nothing was uploaded.'); }
-      if(picked !== 'fresh'){ state = mergeStates(state, picked); saveLocal(); rerenderIfIdle(); }
-    }
-    user = u;
-  }catch(e){ console.error(e); return say('Sign-in did not finish (' + (e.code || e.message) + '). Try again.'); }
-  finally{ choosing = false; }
-  setDirty(true);                          // merge this device into the cloud copy
-  if(!(await doSync())){ user = null; return say('Signed in, but sync failed. Check your Firestore rules.'); }
-  localStorage.setItem(LS_LINK, '1');
-  localStorage.setItem(LS_SETUP, 'google');
-  localStorage.removeItem('logbook-gh-token');
-  localStorage.removeItem('logbook-gist-id');
-  renderSyncStatus();
-  if(inApp) return;
-  if(setupPhase === 'settings') openSettings();
-  else if(FS_SUPPORTED){ prepFileGate(); showGate('file'); }
-  else startApp();
+    ghToken = token; authFailed = false;
+    let id = (token === localStorage.getItem('logbook-gh-token')) ? localStorage.getItem('logbook-gist-id') : null;
+    if(!id) id = await findExistingGist();
+    if(!id) id = await createGist();
+    gistId = id;
+    setDirty(true);
+    if(!(await doSync())) throw new Error('sync');
+    localStorage.setItem('logbook-gh-token', ghToken);
+    localStorage.setItem('logbook-gist-id', gistId);
+    localStorage.setItem(LS_SETUP, 'gist');
+    document.getElementById('gh-token-input').value = '';
+    if(setupPhase === 'settings'){ openSettings(); renderSyncStatus(); }
+    else if(FS_SUPPORTED){ prepFileGate(); showGate('file'); }
+    else startApp();
+  }catch(e){
+    console.error(e);
+    ghToken = prevToken; gistId = prevGist;
+    status.textContent = 'Could not connect — check the token has the "gist" scope and your connection, then try again.';
+  }
 }
 
 function migrateOldShape(parsed){
@@ -270,46 +268,23 @@ function normalizeState(parsed){
   return { s, migrated: !!migrated };
 }
 
-// Resolves to 'fresh', an imported state, or null (cancelled).
-function askStart(){
-  return new Promise(done=>{
-    const had = state.tabs.length > 0, back = document.activeElement;
-    const m = document.createElement('div');
-    m.className = 'modal-overlay open';
-    m.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="start-h"><h2 class="modal-title" id="start-h">Start your cloud logbook</h2>'
-      + '<p>Do you have a Buk .json file to bring in?' + (had ? ' What is already on this device is kept either way.' : '') + '</p>'
-      + '<div class="status-line" role="alert"></div><div class="modal-actions" style="flex-direction:column">'
-      + '<button type="button" class="primary">Import a JSON file</button><button type="button">' + (had ? 'Use what is on this device' : 'Start fresh') + '</button><button type="button">Cancel</button></div>'
-      + '<input type="file" accept=".json,application/json" hidden></div>';
-    document.body.append(m);
-    const main = document.getElementById('main'); main.inert = true;
-    const [pick, fresh, cancel] = m.querySelectorAll('button'), file = m.querySelector('input');
-    const end = v => { m.remove(); main.inert = false; back?.focus(); done(v); };
-    pick.onclick = ()=> file.click();
-    fresh.onclick = ()=> end('fresh');
-    cancel.onclick = ()=> end(null);
-    m.onkeydown = e => { e.stopPropagation(); if(e.key === 'Escape') end(null); };
-    file.onchange = async ()=>{
-      try{
-        const x = normalizeState(JSON.parse(await file.files[0].text())).s;
-        if(!x.tabs.length) throw new Error('empty');
-        end(x);
-      }catch(e){ m.querySelector('.status-line').textContent = 'That file has no Buk data. Choose another.'; file.value = ''; }
-    };
-    pick.focus();
-  });
-}
-
-function cloudDoc(){ return fb.fs.doc(fb.db, 'users', user.uid); }
 async function fetchRemote(){
-  const snap = await fb.fs.getDoc(cloudDoc());
-  if(!snap.exists()) setDirty(true);       // nothing in the cloud yet: upload, never wipe the device
-  // Corrupt JSON throws here, so nothing gets overwritten.
-  return normalizeState(snap.exists() ? JSON.parse(snap.data().json) : {});
+  const res = await ghRequest('/gists/' + gistId);
+  if(!res.ok) throw new Error('fetch-failed:' + res.status);
+  const gist = await res.json();
+  const fileEntry = gist.files && gist.files[GIST_FILENAME];
+  const text = fileEntry ? fileEntry.content : '';
+  let parsed = {};
+  if(text && text.trim()) parsed = JSON.parse(text);
+  return normalizeState(parsed);
 }
 
 async function patchRemote(jsonText){
-  await fb.fs.setDoc(cloudDoc(), { json: JSON.stringify(JSON.parse(jsonText)), updated: Date.now() });
+  const res = await ghRequest('/gists/' + gistId, {
+    method: 'PATCH',
+    body: JSON.stringify({ files: { [GIST_FILENAME]: { content: jsonText } } })
+  });
+  if(!res.ok) throw new Error('write-failed:' + res.status);
 }
 
 function mergeChapter(prev, c, deleted){
@@ -369,7 +344,7 @@ function mergeStates(a, b){
 
 // ---- Sync engine ----
 async function doSync(){
-  if(!live()){ renderSyncStatus(); return false; }
+  if(!ghToken || !gistId) return false;
   if(!navigator.onLine){ renderSyncStatus(); return false; }
   syncRunning = true; lastSyncFailed = false; authFailed = false; renderSyncStatus();
   try{
@@ -400,7 +375,7 @@ async function doSync(){
 }
 
 function requestSync(){
-  if(!live()) return syncChain;
+  if(!ghToken || !gistId) return syncChain;
   if(syncQueued) return syncChain;
   if(syncRunning && !isDirty()) return syncChain;
   syncQueued = true;
@@ -452,15 +427,15 @@ function renderSyncStatus(){
   const dirty = isDirty();
   const FAINT = 'var(--ink-faint)', AMBER = 'var(--amber)', CLAY = 'var(--clay)';
   const lines = [];
-  const again = ' <button type="button" class="link-btn" onclick="connectGoogle()">Sign in with Google</button>';
-  if(linked() || live()){
-    if(syncRunning) lines.push([FAINT, 'Syncing…']);
-    else if(!navigator.onLine) lines.push([AMBER, 'Offline. Changes are saved on this device.']);
-    else if(!live()) lines.push([AMBER, 'Saved on this device. Sign in to sync.' + again]);
-    else if(lastSyncFailed) lines.push([CLAY, 'Could not reach cloud sync. Will retry.']);
-    else lines.push([FAINT, dirty ? 'Uploading…' : 'Synced.']);
+  if(ghToken && gistId){
+    if(syncRunning) lines.push([FAINT, 'Syncing with your Gist…']);
+    else if(authFailed) lines.push([CLAY, 'GitHub rejected the token — update it in Sync settings. Your changes are safe on this device.']);
+    else if(!dirty) lines.push([FAINT, 'Synced to your private Gist.']);
+    else if(!navigator.onLine) lines.push([AMBER, 'Offline — saved on this device; it will upload to your Gist automatically when you are back online.']);
+    else if(lastSyncFailed) lines.push([CLAY, 'Could not reach GitHub — saved on this device; will retry automatically.']);
+    else lines.push([FAINT, 'Saved on this device — uploading to your Gist…']);
   } else {
-    lines.push([FAINT, 'Local only. Connect cloud sync any time from Sync settings.']);
+    lines.push([FAINT, 'Local only — add a Gist any time from Sync settings.']);
   }
   if(fileHandle){
     const n = escapeHtml(fileHandle.name);
@@ -495,7 +470,7 @@ document.addEventListener('visibilitychange', ()=>{
 window.addEventListener('focus', ()=> requestSync());
 setInterval(()=>{ if(isDirty() && !authFailed) requestSync(); }, 30000);
 
-const OFFLINE_MSG = "You're offline. Continue locally and connect Google later from Sync settings.";
+const OFFLINE_MSG = "You're offline, so a Gist can't be connected right now. Continue locally — you can add your Gist later from Sync settings.";
 
 function showGate(which){
   ['choice','loading','form','file','settings'].forEach(n=>{
@@ -669,11 +644,11 @@ function closeSettings(){
   renderTabs(); renderActiveView(); renderSyncStatus();
 }
 function refreshSettings(){
-  const g = linked();
+  const g = !!(ghToken && gistId);
   document.getElementById('set-gist-state').textContent = g
-    ? 'Signed in with Google. Changes sync while you are online.'
+    ? 'Connected — every change uploads automatically while you are online.'
     : 'Not connected — your Buk is saved on this device only.';
-  document.getElementById('set-gist-btn').textContent = g ? 'Sign in again' : 'Sign in with Google';
+  document.getElementById('set-gist-btn').textContent = g ? 'Change token' : 'Add GitHub Gist key';
   document.getElementById('set-gist-off').style.display = g ? '' : 'none';
   document.getElementById('set-file-state').textContent = fileHandle
     ? 'Saving to ' + fileHandle.name + ' on this computer.'
@@ -682,14 +657,14 @@ function refreshSettings(){
   document.getElementById('set-file-btn').style.display = FS_SUPPORTED ? '' : 'none';
   document.getElementById('set-file-off').style.display = fileHandle ? '' : 'none';
 }
-function settingsGoogle(){ document.getElementById('gate-status').textContent = ''; loadGoogle(); showGate('form'); }
+function settingsGist(){ document.getElementById('gate-status').textContent = ''; showGate('form'); }
 function settingsFile(){ prepFileGate(); showGate('file'); }
-function disconnectGoogle(){
-  if(!confirm('Disconnect cloud sync? Your data stays on this device and in the cloud.')) return;
-  localStorage.removeItem(LS_LINK);
+function disconnectGist(){
+  if(!confirm('Disconnect from your Gist? Your data stays on this device and nothing is deleted from GitHub.')) return;
+  localStorage.removeItem('logbook-gh-token');
+  localStorage.removeItem('logbook-gist-id');
   localStorage.setItem(LS_SETUP, 'local');
-  user = null; authFailed = false;
-  if(fb) fb.au.signOut(fb.auth);
+  ghToken = null; gistId = null; authFailed = false;
   refreshSettings();
 }
 async function forgetFile(){
@@ -721,6 +696,9 @@ document.addEventListener('click', ()=>{
 
 async function startApp(){
   showGate('loading');
+  ghToken = localStorage.getItem('logbook-gh-token');
+  gistId = localStorage.getItem('logbook-gist-id');
+  if(!ghToken || !gistId){ ghToken = null; gistId = null; }
   state = loadLocal() || emptyState();
   fileHandle = null; fileBlocked = false; filePermNeeded = false; fileError = false;
   let changed = false;
@@ -745,12 +723,16 @@ async function init(){
   if(!localStorage.getItem(LS_SETUP)){
     let hasFile = false;
     try{ hasFile = !!(await idbGet('fileHandle')); }catch(e){}
-    if(hasFile || localStorage.getItem(LS_STATE)) localStorage.setItem(LS_SETUP, 'local');
+    if(localStorage.getItem('logbook-gh-token') && localStorage.getItem('logbook-gist-id')) localStorage.setItem(LS_SETUP, 'gist');
+    else if(hasFile || localStorage.getItem(LS_STATE)) localStorage.setItem(LS_SETUP, 'local');
   }
   if(!localStorage.getItem(LS_SETUP)){ showGate('choice'); return; }
   await startApp();
 }
 
+document.getElementById('gh-token-input').addEventListener('keydown', e=>{
+  if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); connectGithub(); }
+});
 document.getElementById('new-tab-name').addEventListener('keydown', e=>{
   if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); confirmAddTab(); }
 });
@@ -1595,7 +1577,7 @@ async function syncPick(kind){
   await ready;
   if(kind==='backup'){downloadBackup();return;}
   splitSync(false);view(false);
-  if(localStorage.getItem(LS_SETUP)){openSettings();kind==='google'?settingsGoogle():settingsFile();}
+  if(localStorage.getItem(LS_SETUP)){openSettings();kind==='gist'?settingsGist():settingsFile();}
   else{document.getElementById('gate').style.display='block';showGate('choice');}
 }
 
