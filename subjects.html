@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subjects, Buk</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500&display=swap">
+<meta name="description" content="So you never lose Record!">
+<meta name="theme-color" content="#0d1015">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Buk">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Buk">
+<meta property="og:description" content="So you never lose Record!">
+<meta property="og:image" content="preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="shortcut icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="subject">
+
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" tabindex="-1">
+<div class="wrap">
+  <div class="brand">
+    <span class="brandmark" tabindex="0" aria-describedby="tip">Buk<span class="tip" id="tip" role="tooltip">So you never lose Record!</span></span>
+    <h1 data-decode>Subjects</h1>
+    <nav class="top">
+      <button type="button" class="quiet" onclick="showHome()">Home</button>
+      <button type="button" class="theme" role="switch" aria-checked="false" onclick="toggleTheme(event)">Light theme</button>
+    </nav>
+    <span class="date" id="today-date"></span>
+  </div>
+
+  <div class="gate" id="gate">
+    <div id="gate-choice" style="display:none;">
+      <h2>Set up your Buk</h2>
+      <p>Choose once — the app remembers it and won't ask again. You can add or change a Gist any time from "Sync settings" at the bottom of the app.</p>
+      <div class="mode-row">
+        <button type="button" class="btn-main" onclick="chooseOnline()">Add GitHub Gist key</button>
+        <button type="button" class="btn-main btn-alt" onclick="chooseLocal()">Continue locally</button>
+      </div>
+      <div class="status-line" id="choice-status"></div>
+      <div class="warn">Your logbook is always saved on this device first. With a Gist connected, every change also uploads automatically while you're online; offline changes wait and upload the moment the connection returns.</div>
+    </div>
+    <div id="gate-loading">
+      <div class="gate-spinner"></div>
+      <div class="gate-loading-text">Opening your Buk…</div>
+    </div>
+    <div id="gate-settings" style="display:none;">
+      <h2>Sync settings</h2>
+      <div class="set-row">
+        <div class="set-label">GitHub Gist</div>
+        <div class="set-state" id="set-gist-state"></div>
+        <div class="set-actions">
+          <button type="button" class="btn-small" id="set-gist-btn" onclick="settingsGist()"></button>
+          <button type="button" class="btn-small danger" id="set-gist-off" onclick="disconnectGist()">Disconnect</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-label">Local JSON file</div>
+        <div class="set-state" id="set-file-state"></div>
+        <div class="set-actions">
+          <button type="button" class="btn-small" id="set-file-btn" onclick="settingsFile()"></button>
+          <button type="button" class="btn-small danger" id="set-file-off" onclick="forgetFile()">Forget file</button>
+        </div>
+      </div>
+      <button type="button" class="btn-main" style="margin-top:8px;" onclick="closeSettings()">Done</button>
+    </div>
+    <div id="gate-file" style="display:none;">
+      <h2>Choose your local file</h2>
+      <p>Your logbook is also kept as a real <code>.json</code> file on this computer, updated every time you change something — online or offline. Create <code>logbook-data.json</code> (for example next to this app) or open one you already have. You pick it once; the browser remembers it and may ask you to allow access again with a single click when you open the app.</p>
+      <div class="mode-row">
+        <button type="button" class="btn-main" onclick="pickNewFile()">Create new file</button>
+        <button type="button" class="btn-main btn-alt" onclick="pickExistingFile()">Open existing file</button>
+      </div>
+      <div class="status-line" id="file-status"></div>
+      <div><button type="button" class="link-btn" id="file-skip" onclick="skipFile()"></button></div>
+    </div>
+    <div id="gate-form" style="display:none;">
+      <h2>Connect your GitHub account</h2>
+      <p>Paste a personal access token (with <code>gist</code> scope). Your data is stored in a private Gist on your own GitHub account — nothing else can read it, and it syncs across every device where you paste this same token. The browser remembers it, so you only do this once.</p>
+      <label for="gh-token-input">GitHub token</label><br><input type="text" id="gh-token-input" autocomplete="off" spellcheck="false" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
+      <br>
+      <button type="button" class="btn-main" onclick="connectGithub()">Connect</button>
+      <div><button type="button" class="link-btn" onclick="backFromStep()">&larr; Back</button></div>
+      <div class="status-line" id="gate-status"></div>
+      <div class="warn">Don't have a token yet? On GitHub: Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token → check the <code>gist</code> box only → Generate.</div>
+    </div>
+  </div>
+
+  <div class="app" id="app">
+    <div class="tabs" id="tabs-bar"></div>
+    <div id="views-container" role="tabpanel"></div>
+    <div class="footer-note" id="file-path-note"></div>
+    <div class="footer-note">
+      <button type="button" onclick="downloadBackup()">Download backup (.json)</button>
+      <button type="button" onclick="openSettings()">Sync settings</button>
+    </div>
+  </div>
+</div>
+</main>
+
+<button type="button" class="arrow prev" aria-label="Previous page">&#8592;</button>
+<button type="button" class="arrow next" aria-label="Next page">&#8594;</button>
+
+<div class="modal-overlay" id="warn-modal">
+  <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="warn-h" aria-describedby="warn-text">
+    <h2 class="modal-title" id="warn-h">One at a time</h2><p id="warn-text"></p>
+    <div class="modal-actions"><button type="button" onclick="closeWarn()">Got it</button></div>
+  </div>
+</div>
+<div class="modal-overlay" id="add-tab-modal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="add-h">
+    <h2 class="modal-title" id="add-h">New tab</h2>
+    <label for="new-tab-name">Name</label><input type="text" id="new-tab-name" placeholder="e.g. Chemistry, Programming, Book">
+    <div class="type-choice" role="group" aria-label="Tab type">
+      <button type="button" class="type-opt" data-type="subject" aria-pressed="false" onclick="pickTabType('subject')"><span class="dot"></span>Subject tracker</button>
+      <button type="button" class="type-opt" data-type="notes" aria-pressed="false" onclick="pickTabType('notes')"><span class="dot"></span>Daily notes</button>
+      <button type="button" class="type-opt" data-type="diary" aria-pressed="false" onclick="pickTabType('diary')"><span class="dot"></span>Diary (tasks)</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeAddTab()">Cancel</button>
+      <button type="button" class="primary" onclick="confirmAddTab()">Create</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>
