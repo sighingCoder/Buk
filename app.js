@@ -168,6 +168,7 @@ const FIREBASE_CONFIG = {
 };
 const FB_CDN = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const LS_LINK = 'logbook-google';
+let authReady = false;
 let fb = null, fbLoading = false, choosing = false;
 function linked(){ return localStorage.getItem(LS_LINK) === '1'; }
 function live(){ return !!user; }
@@ -180,13 +181,14 @@ async function loadFirebase(){
     fb = { au, fs, auth: au.getAuth(a), db: fs.getFirestore(a) };
     au.onAuthStateChanged(fb.auth, async u => {
       await ready;                         // never sync before the device copy is loaded
+      authReady = true;
       if(choosing) return;
       user = linked() ? u : user && u;
       renderSyncStatus();
       if(user) requestSync();
     });
-  }catch(e){ console.error('firebase load failed', e); }
-  finally{ fbLoading = false; }
+  }catch(e){ console.error('firebase load failed', e); authReady = true; ready.then(renderSyncStatus); }
+  fbLoading = false;
 }
 setTimeout(loadFirebase); addEventListener('online', loadFirebase);
 
@@ -197,24 +199,26 @@ async function connectGoogle(){
   if(!navigator.onLine) return say(OFFLINE_MSG);
   if(!fb){ loadFirebase(); return say('Sign-in is still loading. Try again in a moment.'); }
   choosing = true;                         // hold auto-sync until the person has chosen
-  if(!inApp){
-    showGate('loading');
-    document.querySelector('#gate-loading .loading-heading').textContent = 'Connecting to Google…';
-    document.querySelector('#gate-loading .gate-loading-text').textContent = 'Waiting for secure authentication. Your local records remain safe.';
-  }
+  busy(true);
   try{
     const u = (await fb.au.signInWithPopup(fb.auth, new fb.au.GoogleAuthProvider())).user;
     if(!state.tabs.length) state = loadLocal() || state;
-    if(!(await fb.fs.getDoc(fb.fs.doc(fb.db, 'users', u.uid))).exists()){
+    busy(true);
+    const first = !(await timed(fb.fs.getDoc(fb.fs.doc(fb.db, 'users', u.uid)))).exists();
+    busy(false);
+    if(first){
       const picked = await askStart();     // first login for this account
-      if(!picked){ await fb.au.signOut(fb.auth); if(!inApp) showGate('form'); return say('Sign-in cancelled. Nothing was uploaded.'); }
+      if(!picked){ await fb.au.signOut(fb.auth); return say('Sign-in cancelled. Nothing was uploaded.'); }
       if(picked !== 'fresh'){ state = mergeStates(state, picked); saveLocal(); rerenderIfIdle(); }
     }
     user = u;
-  }catch(e){ console.error(e); if(!inApp) showGate('form'); return say('Sign-in did not finish (' + (e.code || e.message) + '). Try again.'); }
-  finally{ choosing = false; }
+  }catch(e){ console.error(e); return say('Sign-in did not finish (' + (e.code || e.message) + '). Try again.'); }
+  finally{ choosing = false; busy(false); }
   setDirty(true);                          // merge this device into the cloud copy
-  if(!(await doSync())){ user = null; if(!inApp) showGate('form'); return say('Signed in, but sync failed. Your local data is safe; check your connection and try again.'); }
+  busy(true);
+  const ok = await doSync();
+  busy(false);
+  if(!ok){ user = null; return say('Signed in, but sync failed. Check your Firestore rules.'); }
   localStorage.setItem(LS_LINK, '1');
   localStorage.setItem(LS_SETUP, 'google');
   localStorage.removeItem('logbook-gh-token');
@@ -313,18 +317,19 @@ async function fetchRemote(){
   return normalizeState(snap.exists() ? JSON.parse(snap.data().json) : {});
 }
 
+// A transaction re-reads and merges, so two devices can't overwrite each other.
 async function patchRemote(jsonText){
-  // Re-read and merge inside a Firestore transaction so two devices cannot
-  // blindly overwrite each other's latest document after a stale fetch.
-  const localSnapshot = normalizeState(JSON.parse(jsonText)).s;
   const ref = cloudDoc();
-  return fb.fs.runTransaction(fb.db, async transaction=>{
-    const snap = await transaction.get(ref);
-    const latest = snap.exists() ? normalizeState(JSON.parse(snap.data().json)).s : emptyState();
-    const merged = snap.exists() ? mergeStates(localSnapshot, latest) : localSnapshot;
-    transaction.set(ref, { json: JSON.stringify(merged), updated: Date.now() });
-    return merged;
+  await fb.fs.runTransaction(fb.db, async tx => {
+    const snap = await tx.get(ref);
+    const remote = normalizeState(snap.exists() ? JSON.parse(snap.data().json) : {}).s;
+    tx.set(ref, { json: JSON.stringify(mergeStates(JSON.parse(jsonText), remote)), updated: Date.now() });
   });
+}
+// A stalled connection must not leave sync stuck forever.
+function timed(p, ms = 15000){
+  let t;
+  return Promise.race([p, new Promise((_, no) => { t = setTimeout(()=> no(new Error('timeout')), ms); })]).finally(()=> clearTimeout(t));
 }
 
 function mergeChapter(prev, c, deleted){
@@ -388,7 +393,7 @@ async function doSync(){
   if(!navigator.onLine){ renderSyncStatus(); return false; }
   syncRunning = true; lastSyncFailed = false; authFailed = false; renderSyncStatus();
   try{
-    const remote = await fetchRemote();
+    const remote = await timed(fetchRemote());
     const before = JSON.stringify(state);
     const dirty = isDirty();
     state = dirty ? mergeStates(state, remote.s) : remote.s;
@@ -397,10 +402,7 @@ async function doSync(){
     if(dirty || remote.migrated){
       const snapshot = JSON.stringify(state, null, 2);
       const rev = localRev;
-      const committed = await patchRemote(snapshot);
-      // Preserve edits made on this device while the transaction was in flight.
-      state = mergeStates(state, committed);
-      saveLocal();
+      await timed(patchRemote(snapshot));
       if(localRev === rev) setDirty(false);
     }
     syncRunning = false;
@@ -474,6 +476,7 @@ function renderSyncStatus(){
   if(linked() || live()){
     if(syncRunning) lines.push([FAINT, 'Syncing…']);
     else if(!navigator.onLine) lines.push([AMBER, 'Offline. Changes are saved on this device.']);
+    else if(!authReady) lines.push([FAINT, '<span class="skel" role="status" aria-label="Checking sign-in"></span>']);
     else if(!live()) lines.push([AMBER, 'Saved on this device. Sign in to sync.' + again]);
     else if(lastSyncFailed) lines.push([CLAY, 'Could not reach cloud sync. Will retry.']);
     else lines.push([FAINT, dirty ? 'Uploading…' : 'Synced.']);
@@ -763,7 +766,6 @@ async function startApp(){
 }
 
 async function init(){
-  showGate('loading');
   if(!localStorage.getItem(LS_SETUP)){
     let hasFile = false;
     try{ hasFile = !!(await idbGet('fileHandle')); }catch(e){}
@@ -830,7 +832,7 @@ function renderActiveView(){
       <div class="view active">
         <div class="view-head">
           <h2 class="view-title type-subject">${escapeHtml(tab.name)}</h2>
-          <button type="button" class="tab-delete hold-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
+          <button type="button" class="tab-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
         </div>
         <div class="summary" id="summary-current"></div>
         <div class="add-row">
@@ -847,7 +849,7 @@ function renderActiveView(){
       <div class="view active">
         <div class="view-head">
           <h2 class="view-title type-diary">${escapeHtml(tab.name)}</h2>
-          <button type="button" class="tab-delete hold-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
+          <button type="button" class="tab-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
         </div>
         <div class="summary" id="summary-current"></div>
         <div class="add-row diary-add">
@@ -867,7 +869,7 @@ function renderActiveView(){
       <div class="view active">
         <div class="view-head">
           <h2 class="view-title type-notes">${escapeHtml(tab.name)}</h2>
-          <button type="button" class="tab-delete hold-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
+          <button type="button" class="tab-delete" data-fk="delTab" data-act="delTab" data-t="${escapeHtml(tab.id)}">Delete tab</button>
         </div>
         <div id="today-open-slot"></div>
         <div class="brief-box">
@@ -1104,13 +1106,13 @@ function renderChapters(tabId){
           <button type="button" class="grip" data-fk="grip${id}" aria-label="Reorder ${name}. Use arrow up or down.">⠿</button>
           <button type="button" class="chapter-name" data-act="expand" ${d} data-fk="exp${id}" aria-expanded="${open}" aria-controls="cn-${id}">${name}${subs.length ? `<span class="sub-count${nDone===subs.length?' all':''}">${odometer(`sub-${c.id}-d`, nDone)}/${odometer(`sub-${c.id}-a`, subs.length)}</span>` : ''}</button>
           <select class="status-select status-${c.status}" aria-label="Status of ${name}" ${d} data-fk="st${id}">${STATUSES.map(s=>`<option value="${s}"${s===c.status?' selected':''}>${STATUS_LABEL[s]}</option>`).join('')}</select>
-          <button type="button" class="chapter-del hold-delete" data-act="delCh" ${d} data-fk="del${id}" aria-label="Remove ${name}">Remove</button>
+          <button type="button" class="chapter-del" data-act="delCh" ${d} data-fk="del${id}" aria-label="Remove ${name}">Remove</button>
         </div>
         <div class="chapter-notes${open?' open':''}" id="cn-${id}">
           ${subs.map(x=>{ const sd = `${d} data-s="${escapeHtml(x.id)}"`, n = escapeHtml(x.name); return `<div class="sub-item${x.done?' done':''}">
             <button type="button" class="check" role="switch" aria-checked="${!!x.done}" aria-label="${n}" data-act="sub" ${sd} data-fk="sub${escapeHtml(x.id)}">${checkSvg()}</button>
             <div class="sub-name">${n}</div><span class="sub-state">${x.done?'Done':'Pending'}</span>
-            <button type="button" class="chapter-del hold-delete" data-act="delSub" ${sd} data-fk="ds${escapeHtml(x.id)}" aria-label="Remove ${n}">Remove</button></div>`; }).join('')}
+            <button type="button" class="chapter-del" data-act="delSub" ${sd} data-fk="ds${escapeHtml(x.id)}" aria-label="Remove ${n}">Remove</button></div>`; }).join('')}
           <div class="sub-add">
             <input type="text" id="sub-input-${id}" aria-label="New subtopic for ${name}" placeholder="Add subtopic (optional)" ${d} data-enter="sub">
             <button type="button" data-act="addSub" ${d}>Add</button>
@@ -1347,14 +1349,14 @@ function renderDiary(tabId){
       html += items.map(t=>{
         const done = t.status === 'done', id = escapeHtml(t.id), name = escapeHtml(t.task);
         const d = `data-t="${escapeHtml(tabId)}" data-c="${id}"`;
-        return `<div class="swipe" data-id="${id}"><div class="acts"><button type="button" data-act="task" ${d}>${done?'Undo':'Done'}</button><button type="button" class="hold-delete" data-act="delTask" ${d}>Hold to delete</button></div>
+        return `<div class="swipe" data-id="${id}"><div class="acts"><button type="button" data-act="task" ${d}>${done?'Undo':'Done'}</button><button type="button" data-act="delTask" ${d}>Delete</button></div>
           <div class="task${done?' done':''}">
           <button type="button" class="check" role="switch" aria-checked="${done}" aria-label="${name}" data-act="task" ${d} data-fk="tk${id}">${checkSvg()}</button>
           <div class="task-main"><div class="task-text">${name}</div>
             ${(t.subject || t.due) ? `<div class="task-meta">${t.subject ? '<span class="task-subj">'+escapeHtml(t.subject)+'</span>' : ''}${t.due ? '<span class="task-due'+(isOverdue(t)?' overdue':'')+'">'+dueWords(t)+'Due '+escapeHtml(formatDueDate(t.due))+(isOverdue(t)?' · overdue':'')+'</span>' : ''}</div>` : ''}
           </div>
           <span class="task-state">${done?'Done':'Pending'}</span>
-          <button type="button" class="chapter-del hold-delete" data-act="delTask" ${d} data-fk="dt${id}" aria-label="Remove ${name}">Remove</button>
+          <button type="button" class="chapter-del" data-act="delTask" ${d} data-fk="dt${id}" aria-label="Remove ${name}">Remove</button>
         </div></div>`;
       }).join('');
     });
@@ -1486,63 +1488,7 @@ const ACT={
   log:(d,el)=>el.setAttribute('aria-expanded',el.nextElementSibling.classList.toggle('open'))
 };
 const views=document.getElementById('views-container');
-const HOLD_DELETE_MS = 950;
-let deleteHold = null;
-function cancelDeleteHold(){
-  if(!deleteHold) return;
-  clearTimeout(deleteHold.timer);
-  const el = deleteHold.el;
-  if(el && el.isConnected){
-    el.classList.remove('holding');
-    el.style.removeProperty('--hold-progress');
-    el.setAttribute('aria-valuenow','0');
-  }
-  deleteHold = null;
-}
-function beginDeleteHold(el){
-  if(deleteHold) cancelDeleteHold();
-  if(el.disabled) return;
-  const act = el.dataset.act;
-  if(!ACT[act]) return;
-  el.classList.add('holding');
-  el.style.setProperty('--hold-progress','100%');
-  el.setAttribute('aria-valuemin','0');
-  el.setAttribute('aria-valuemax','100');
-  el.setAttribute('aria-valuenow','0');
-  deleteHold = {el, timer:setTimeout(()=>{
-    const current = deleteHold;
-    deleteHold = null;
-    if(!current || !current.el.isConnected) return;
-    current.el.classList.remove('holding');
-    current.el.style.removeProperty('--hold-progress');
-    current.el.setAttribute('aria-valuenow','100');
-    current.el.classList.add('hold-complete');
-    setTimeout(()=>current.el?.classList.remove('hold-complete'),220);
-    ACT[act](el.dataset,el);
-  }, HOLD_DELETE_MS)};
-}
-views.addEventListener('pointerdown',e=>{
-  const el=e.target.closest('button.hold-delete[data-act]');
-  if(!el || (e.pointerType==='mouse' && e.button!==0)) return;
-  e.preventDefault();
-  beginDeleteHold(el);
-});
-document.addEventListener('pointerup',cancelDeleteHold);
-document.addEventListener('pointercancel',cancelDeleteHold);
-views.addEventListener('lostpointercapture',cancelDeleteHold);
-views.addEventListener('keydown',e=>{
-  const el=e.target.closest('button.hold-delete[data-act]');
-  if(!el || (e.key!==' ' && e.key!=='Enter') || e.repeat) return;
-  e.preventDefault(); beginDeleteHold(el);
-});
-views.addEventListener('keyup',e=>{
-  if(e.key===' ' || e.key==='Enter') cancelDeleteHold();
-});
-views.addEventListener('click',e=>{
-  const el=e.target.closest('button.hold-delete[data-act]');
-  if(el){e.preventDefault();e.stopPropagation();}
-});
-document.getElementById('app').addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el && !el.classList.contains('hold-delete'))ACT[el.dataset.act](el.dataset,el);});
+document.getElementById('app').addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el)ACT[el.dataset.act](el.dataset,el);});
 views.addEventListener('change',e=>{const el=e.target;if(el.matches('.status-select'))setStatus(el.dataset.t,el.dataset.c,el.value,el);});
 views.addEventListener('input',e=>{const el=e.target;if(el.matches('textarea[data-c]'))debounceNotes(el.dataset.t,el.dataset.c,el.value);});
 views.addEventListener('focusout',e=>{const el=e.target;if(el.isConnected&&el.matches('textarea[data-c]')&&findChapter(el.dataset.t,el.dataset.c))updateNotes(el.dataset.t,el.dataset.c,el.value);});
@@ -1706,4 +1652,42 @@ const ready=init();
   addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); if(!wrapped){ prompt_=e; show(); } });
   addEventListener('appinstalled',()=>{ wrapped=true; show(); });
   show();
+})();
+
+// ---- Sign-in skeleton ----
+function busy(on){
+  document.getElementById('busy')?.remove();
+  if(!on) return;
+  const d = document.createElement('div');
+  d.id = 'busy'; d.setAttribute('role','status'); d.setAttribute('aria-label','Signing in');
+  d.innerHTML = '<div><i class="skel"></i><i class="skel"></i><i class="skel"></i><i class="skel"></i></div>';
+  document.body.append(d);
+}
+
+// ---- Hold to delete ----
+(function holdDelete(){
+  const SEL = 'button[data-act^="del"]';
+  let el = null, timer;
+  const stop = ()=>{ clearTimeout(timer); el?.classList.remove('holding'); el = null; };
+  const start = b => {
+    stop(); el = b; b.classList.add('holding');
+    timer = setTimeout(()=>{ stop(); b.dataset.armed = '1'; b.click(); delete b.dataset.armed; }, 1000);
+  };
+  document.addEventListener('pointerdown', e=>{ const b = e.target.closest(SEL); if(b && e.button === 0) start(b); });
+  ['pointerup','pointercancel','keyup','focusout'].forEach(n => document.addEventListener(n, stop));
+  document.addEventListener('pointermove', e=>{ if(el && e.buttons && document.elementFromPoint(e.clientX, e.clientY) !== el) stop(); });
+  document.addEventListener('keydown', e=>{
+    const b = e.target.closest?.(SEL);
+    if(b && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); if(!e.repeat) start(b); }
+  });
+  document.addEventListener('keyup', e=>{ if(e.key === ' ' && e.target.closest?.(SEL)) e.preventDefault(); });
+  document.addEventListener('contextmenu', e=>{ if(e.target.closest(SEL)) e.preventDefault(); });
+  document.addEventListener('click', e=>{
+    const b = e.target.closest(SEL);
+    if(!b || b.dataset.armed) return;
+    // Screen readers can't hold, so their click gets a normal confirmation.
+    if(e.detail === 0 && confirm('Delete this? This cannot be undone.')) return;
+    e.preventDefault(); e.stopPropagation();
+    if(e.detail) toast('Press and hold to delete');
+  }, true);
 })();
