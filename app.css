@@ -779,3 +779,9 @@ html[data-calm] .swarm{display:none}
 html[data-calm] .tile:hover{transform:none}
 /* the hold bar stays, so the wait is still visible */
 html[data-calm] button[data-act^="del"].holding::before{transition:transform 1s linear!important;-webkit-mask:none;mask:none;background:#555}
+
+/* ---- idle GPU load ---- */
+/* The colours behind the glass are already soft, so re-blurring them every frame added cost and little else. */
+.tile,.chapter,.task,.log-entry,.ov-card,.gate,.brief-box,.today-open,.set-row,.sync-drawer .sync-tray button{backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Drift moves so slowly that 24 updates a second look the same as 60. */
+.swarm i{animation:spread 1.4s cubic-bezier(.2,.8,.2,1) both,drift 18s steps(432) 1.4s infinite alternate}
