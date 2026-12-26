@@ -704,3 +704,78 @@ textarea { resize: vertical; min-height: 88px; }
   width: 100%;
   height: auto;
 }
+
+/* ---- glassmorphism ---- */
+:root{--bg:#000;--panel:rgba(255,255,255,.07);--panel-2:rgba(255,255,255,.12);--line:rgba(255,255,255,.16);--glow:.42}
+html[data-theme="light"]{--bg:#eef0f6;--panel:rgba(255,255,255,.6);--panel-2:rgba(255,255,255,.85);--line:rgba(20,30,60,.14);--glow:.3}
+html{background:var(--bg)}
+body{background:radial-gradient(55vmax 55vmax at 8% 28%,rgb(0 200 255/var(--glow)),transparent 70%),radial-gradient(45vmax 45vmax at 40% 12%,rgb(40 90 255/var(--glow)),transparent 70%),radial-gradient(50vmax 50vmax at 92% 30%,rgb(255 70 160/var(--glow)),transparent 70%),radial-gradient(60vmax 50vmax at 50% 98%,rgb(0 220 120/var(--glow)),transparent 70%) fixed,var(--bg);background-attachment:fixed}
+.tile,.chapter,.task,.log-entry,.ov-card,.gate,.brief-box,.today-open,.set-row,.sync-drawer .sync-tray button,.arrow{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 12px 32px rgb(0 0 0/.25)}
+.modal-box,option,.install{background:var(--bg)}
+#landing{max-width:1040px}
+.dash{width:100%;display:grid;grid-template-columns:1.25fr 1fr;gap:16px;text-align:left}
+.tile{border-radius:20px;padding:20px;min-width:0}.t-task{grid-column:1/-1}
+.tile h2{margin:0 0 8px;font-size:22px}.tile h2 a{color:inherit;text-decoration:none}
+.tile ul{list-style:none;margin:0;padding:0}
+.tile li{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.tile li>span:not(.ring){flex:1;min-width:0}.tile strong,.tile small{display:block;overflow-wrap:anywhere}.tile small{color:var(--ink-dim)}
+.tile .clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500}
+.tile em{font-style:normal;font-size:14px;white-space:nowrap}.tile em.urgent{font-weight:700;color:var(--revision)}
+.ring{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:radial-gradient(closest-side,var(--bg) 76%,transparent 78%),conic-gradient(#35d0ff calc(var(--p)*1%),var(--line) 0)}
+@media(max-width:700px){.dash{grid-template-columns:1fr}}
+.tour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;color:var(--ink)}.tour::backdrop{background:transparent}
+.spot{position:fixed;border-radius:14px;outline:2px solid #35d0ff;box-shadow:0 0 0 200vmax rgb(0 0 0/.75)}
+.tour .card{position:fixed;left:50%;translate:-50% 0;width:min(360px,calc(100% - 24px));padding:18px;border-radius:16px;background:var(--bg);border:1px solid var(--line)}
+.tour h2{margin:0;font-size:20px}.tour p{margin:8px 0}.tour .card div{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+
+/* ---- one-screen landing ---- */
+body[data-page=home]{padding:16px 16px 24px}
+#landing{min-height:calc(100svh - 40px);justify-content:flex-start;gap:10px}
+.land-top{margin:0}#landing h1{font-size:clamp(28px,min(6vw,7svh),56px);margin:0}
+.dash{flex:1;gap:12px;grid-template-rows:auto auto;align-content:center}
+.tile{padding:14px 16px;cursor:pointer;transition:transform .25s,border-color .25s}.tile:hover{transform:translateY(-3px);border-color:var(--ink-dim)}
+.tile li{padding:7px 0}
+.one{display:flex;align-items:center;gap:8px}.one ul{flex:1;min-width:0}.turn{flex:none;width:44px;padding:0;border-radius:50%;font-size:24px}
+.grow{position:fixed;z-index:80;pointer-events:none;background:var(--bg)}
+.grow.t-sub{background:linear-gradient(135deg,#063d4a,#0a1a55)}.grow.t-note{background:linear-gradient(135deg,#4a0e30,#14040d)}.grow.t-task{background:linear-gradient(135deg,#04402a,#02140d)}
+@media(max-width:700px){#landing .lede{display:none}.tile h2{font-size:18px;margin-bottom:2px}.tile .clip{-webkit-line-clamp:1}.tile li{padding:5px 0}.ring{width:48px;height:48px}}
+@media(max-height:700px){#landing .lede{display:none}}
+/* ---- colour swarm, one palette per page ---- */
+body{background:transparent}
+.swarm{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.swarm i{position:absolute;width:70vmax;height:70vmax;margin:-35vmax;border-radius:50%;background:radial-gradient(closest-side,rgb(var(--c)/var(--glow)),rgb(var(--c)/calc(var(--glow)*.4)) 55%,transparent);animation:spread 1.4s cubic-bezier(.2,.8,.2,1) both,drift 18s ease-in-out 1.4s infinite alternate}
+.swarm i:nth-child(1){left:5%;top:20%;--c:0 200 255}.swarm i:nth-child(2){left:45%;top:0;--c:40 90 255}.swarm i:nth-child(3){left:95%;top:35%;--c:255 70 160}.swarm i:nth-child(4){left:50%;top:100%;--c:0 220 120}
+[data-page=subject] .swarm i{--c:0 200 255;--glow:.24}[data-page=subject] .swarm i:nth-child(even){--c:40 90 255}
+[data-page=notes] .swarm i{--c:255 70 160;--glow:.22}[data-page=diary] .swarm i{--c:0 220 120;--glow:.2}
+@keyframes spread{from{scale:.2;opacity:0}}@keyframes drift{to{translate:8vw -6vh;scale:1.15}}
+.tour{animation:fadein .35s ease;transition:opacity .28s}.tour.leaving{opacity:0}
+.spot{transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease}
+.tour .card{transition:opacity .18s,transform .18s,top .35s ease}.tour .card.fade{opacity:0;transform:translateY(8px)}
+@keyframes fadein{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.swarm i{animation:none!important}}
+
+/* ---- chevrons ---- */
+.arrow,.turn{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:0}
+.arrow svg,.turn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.turn[hidden]{display:none}
+.one ul{overflow:hidden}
+/* ---- hold to delete: red liquid rises for the full 1s hold ---- */
+button[data-act^="del"]::before{inset:0 0 auto 0;width:auto;height:calc(100% + 8px);background:#d62839;transform:translateY(100%);transition:transform .2s ease-out;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8'%3E%3Cpath d='M0 4Q6 0 12 4T24 4V8H0Z'/%3E%3C/svg%3E") 0 0/24px 8px repeat-x,linear-gradient(#000 0 0) bottom/100% calc(100% - 7px) no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8'%3E%3Cpath d='M0 4Q6 0 12 4T24 4V8H0Z'/%3E%3C/svg%3E") 0 0/24px 8px repeat-x,linear-gradient(#000 0 0) bottom/100% calc(100% - 7px) no-repeat}
+button[data-act^="del"].holding::before{width:auto;transform:translateY(-8px);transition:transform 1s linear;animation:slosh .5s linear infinite}
+button[data-act^="del"].holding{color:#fff}
+@keyframes slosh{to{-webkit-mask-position:24px 0,bottom;mask-position:24px 0,bottom}}
+@media(prefers-reduced-motion:reduce){button[data-act^="del"].holding::before{transition:transform 1s linear!important}}
+button[data-act^="del"]{position:relative;isolation:isolate;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+button[data-act^="del"]::before{content:"";position:absolute;z-index:-1;pointer-events:none}
+
+/* ---- calm mode: no motion, no colour ---- */
+.switches{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+html[data-calm]{filter:grayscale(1)}
+html[data-calm] .tour{filter:grayscale(1)}
+html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html[data-calm] .swarm{display:none}
+html[data-calm] .tile:hover{transform:none}
+/* the hold bar stays, so the wait is still visible */
+html[data-calm] button[data-act^="del"].holding::before{transition:transform 1s linear!important;-webkit-mask:none;mask:none;background:#555}

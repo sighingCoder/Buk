@@ -1,6 +1,8 @@
 const STATUSES = ['untouched','progress','revision','done'];
 const STATUS_LABEL = { untouched:'Untouched', progress:'In progress', revision:'Needs revision', done:'Done' };
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Calm mode counts as reduced motion for every script animation.
+const calm = { get matches(){ return lessMotion.matches || document.documentElement.hasAttribute('data-calm'); } };
 
 // ---- Theme + Dark-Mode Radial Ink Wipe ----
 function applyTheme(theme){
@@ -224,6 +226,10 @@ async function connectGoogle(){
   localStorage.removeItem('logbook-gh-token');
   localStorage.removeItem('logbook-gist-id');
   renderSyncStatus();
+  if(PAGE!=='subject'){
+    if(inApp || setupPhase==='settings' || !FS_SUPPORTED){ location.href='subjects.html'; return; }
+    sessionStorage.setItem('buk-go-subjects','1');
+  }
   if(inApp) return;
   if(setupPhase === 'settings') openSettings();
   else if(FS_SUPPORTED){ prepFileGate(); showGate('file'); }
@@ -1620,6 +1626,99 @@ async function syncPick(kind){
 
 document.querySelectorAll('[data-decode]').forEach(decodeText);
 if(PAGE==='home')landing();
+
+/* ---- redirect after sign-in ---- */
+const reveal0=revealApp;
+revealApp=function(){
+  if(sessionStorage.getItem('buk-go-subjects')){sessionStorage.removeItem('buk-go-subjects');if(PAGE!=='subject'){location.href='subjects.html';return;}}
+  reveal0();
+};
+/* ---- landing dashboard ---- */
+const WEIGHT={done:100,revision:50,progress:15,untouched:0};
+const ago=ms=>{if(!ms)return 'No changes yet';const n=Math.round((new Date().setHours(0,0,0,0)-new Date(ms).setHours(0,0,0,0))/864e5);return n<=0?'Changed today':n===1?'Changed yesterday':'Changed '+n+' days ago';};
+let at=0;
+landing=function(){
+  if(!document.querySelector('.dash'))return;
+  const d=state.tabs.length?state:(loadLocal()||state), of=type=>d.tabs.filter(t=>t.type===type), x=escapeHtml;
+  const subjects=of('subject').map(t=>{const c=d.subjects[t.id]||[];
+    const pct=c.length?Math.round(c.reduce((a,k)=>a+(WEIGHT[k.status]||0),0)/c.length):0;
+    const last=Math.max(0,t.m||0,...c.flatMap(k=>[k.m||0,...(k.subtopics||[]).map(s=>s.m||0)]));
+    return `<li><span class="ring" style="--p:${pct}"><b>${pct}%</b></span><span><strong>${x(t.name)}</strong><small>${c.length?ago(last):'No chapters yet'}</small></span></li>`;});
+  const notes=of('notes').flatMap(t=>(d.notes[t.id]||[]).map(n=>({...n,tab:t.name}))).sort((a,b)=>String(b.timestamp).localeCompare(String(a.timestamp))).slice(0,2)
+    .map(n=>`<li><span><strong class="clip">${x(n.content)}</strong><small>${x(n.tab)}, ${new Date(n.timestamp).toLocaleDateString()}</small></span></li>`);
+  const today=new Date().setHours(0,0,0,0), left=k=>k.due?Math.round((new Date(k.due+'T00:00')-today)/864e5):Infinity;
+  const tasks=of('diary').flatMap(t=>d.diary[t.id]||[]).filter(k=>k.status!=='done').sort((a,b)=>left(a)-left(b)).slice(0,3)
+    .map(k=>{const n=left(k),w=n===Infinity?'No due date':n<0?'Late by '+-n+(n===-1?' day':' days'):n===0?'Due today':n===1?'Due tomorrow':n+' days left';
+      return `<li><span><strong>${x(k.task)}</strong><small>${x(k.subject||'')}</small></span><em class="${n<=1?'urgent':''}">${w}</em></li>`;});
+  const fill=(id,a,none)=>{const e=document.getElementById(id),h=a.length?a.join(''):`<li class="none">${none}</li>`;if(e.innerHTML!==h)e.innerHTML=h;};
+  at=subjects.length?(at%subjects.length+subjects.length)%subjects.length:0;
+  fill('d-subjects',subjects.slice(at,at+1),'No subjects yet. Open Subjects to add one.');
+  document.querySelectorAll('.turn').forEach(b=>b.hidden=subjects.length<2);
+  fill('d-notes',notes,'No notes yet.');
+  fill('d-tasks',tasks,'Nothing pending.');
+};
+/* ---- first-time walkthrough ---- */
+const TOURS={
+ home:[['#t-subjects','Subjects','Use the arrows to move between subjects. Select the tile to open it.'],['#t-notes','Daily notes','Your latest entries. Select the tile to write more.'],['#t-tasks','Assignments','Your pending work. Select the tile to open your diary.'],['#landing .theme','Theme','Switch between dark and light.']],
+ subject:[['#tabs-bar','Subjects and Overview','Add a subject with “New tab”. Overview shows them together.'],['#views-container','Chapters','Add chapters, set a status, open one for notes and subtopics, reorder or remove it.']],
+ notes:[['#tabs-bar','Notebooks','Each tab is a separate notebook.'],['#views-container','Entries','Write an entry and save it. Past entries stay listed below.']],
+ diary:[['#tabs-bar','Diaries','Keep tasks in one or more diaries.'],['#views-container','Tasks','Add a task with a subject and due date, tick it when done, or filter the list.']]};
+if(PAGE!=='home')TOURS[PAGE].push(['.arrow.next','Move between pages','The arrows, or your left and right keys, go between Subjects, Daily notes and Diary.'],['.top','Home and theme','Return to the dashboard or change the theme.'],['#app > .footer-note:last-child','Backup and sync','Download your records or change sync settings.']);
+const seenKey='buk-tour-'+PAGE, shown=s=>{const e=document.querySelector(s);return e&&e.getClientRects().length?e:null;};
+function startTour(){
+  const steps=TOURS[PAGE].filter(s=>shown(s[0]));if(!steps.length||document.querySelector('.tour'))return false;
+  const dlg=document.createElement('dialog');dlg.className='tour';dlg.setAttribute('aria-labelledby','tour-h');
+  dlg.innerHTML='<div class="spot"></div><div class="card"><h2 id="tour-h"></h2><p aria-live="polite"></p><small></small><div><button type="button">Skip</button><button type="button">Back</button><button type="button" class="primary">Next</button></div></div>';
+  document.body.append(dlg);
+  const [spot,card]=dlg.children,[skip,back,next]=card.querySelectorAll('button');let i=0;
+  const place=()=>{const r=shown(steps[i][0]).getBoundingClientRect(),top=Math.max(8,r.top-6),bottom=Math.min(innerHeight-8,r.bottom+6);
+    Object.assign(spot.style,{left:r.left-6+'px',top:top+'px',width:r.width+12+'px',height:bottom-top+'px'});
+    const h=card.offsetHeight,y=bottom+12+h<innerHeight?bottom+12:top-h-12>8?top-h-12:innerHeight-h-12;card.style.top=y+'px';};
+  const show=()=>{const [s,t,p]=steps[i];shown(s).scrollIntoView({block:'center'});card.querySelector('h2').textContent=t;card.querySelector('p').textContent=p;card.querySelector('small').textContent=(i+1)+' of '+steps.length;back.hidden=!i;next.textContent=i===steps.length-1?'Finish':'Next';place();next.focus();};
+  const end=e=>{e?.preventDefault();localStorage.setItem(seenKey,'1');removeEventListener('resize',place);removeEventListener('scroll',place);dlg.classList.add('leaving');setTimeout(()=>dlg.remove(),calm.matches?0:280);};
+  const turn=d=>{if(i+d>=steps.length)return end();card.classList.add('fade');setTimeout(()=>{i+=d;show();card.classList.remove('fade');},calm.matches?0:180);};
+  let busy=false;const once=d=>{if(busy)return;busy=true;turn(d);setTimeout(()=>busy=false,calm.matches?0:200);};
+  skip.onclick=end;back.onclick=()=>once(-1);next.onclick=()=>once(1);
+  dlg.addEventListener('cancel',end);dlg.addEventListener('keydown',e=>e.stopPropagation());
+  addEventListener('resize',place);addEventListener('scroll',place);dlg.showModal();show();return true;
+}
+document.querySelectorAll('.hub, #app > .footer-note:last-child').forEach(h=>{const b=document.createElement('button');b.type='button';b.textContent='Show tutorial';b.onclick=startTour;h.append(b);});
+if(!localStorage.getItem(seenKey)){const wait=setInterval(()=>{if(shown(PAGE==='home'?'.dash':'#tabs-bar')&&!document.querySelector('.modal-overlay.open')&&startTour())clearInterval(wait);},700);}
+if(PAGE==='home'){
+  let sliding=false;
+  document.querySelectorAll('.turn').forEach(b=>b.onclick=async()=>{
+    const d=+b.dataset.d,list=document.getElementById('d-subjects');
+    if(sliding)return;
+    if(calm.matches){at+=d;landing();return;}
+    sliding=true;
+    const out=list.firstElementChild.animate([{transform:'none',opacity:1},{transform:`translateX(${-d*100}%)`,opacity:0}],{duration:180,easing:'ease-in',fill:'forwards'});
+    await out.finished;at+=d;landing();out.cancel();
+    await list.firstElementChild.animate([{transform:`translateX(${d*100}%)`,opacity:0},{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'}).finished;
+    sliding=false;
+  });
+  document.querySelectorAll('.tile').forEach(t=>t.addEventListener('click',e=>{
+    if(e.target.closest('.turn')||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();const url=t.querySelector('h2 a').getAttribute('href');
+    const done=()=>{try{sessionStorage.setItem('logbook-anim','fade')}catch(x){}location.href=url;};
+    if(calm.matches)return done();
+    const r=t.getBoundingClientRect(),c=document.createElement('div');c.className='grow '+t.classList[1];document.body.append(c);
+    c.animate([{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderRadius:'20px',opacity:.6},{left:0,top:0,width:'100vw',height:'100svh',borderRadius:0,opacity:1}],{duration:420,easing:'cubic-bezier(.3,.7,.2,1)',fill:'forwards'}).finished.then(done);
+  }));
+  addEventListener('pageshow',()=>document.querySelectorAll('.grow').forEach(e=>e.remove()));
+  landing();
+}
+const swarm=document.createElement('div');swarm.className='swarm';swarm.setAttribute('aria-hidden','true');swarm.innerHTML='<i></i><i></i><i></i><i></i>';document.body.prepend(swarm);
+/* ---- calm mode ---- */
+document.querySelectorAll('.theme').forEach(t=>{
+  const b=document.createElement('button');b.type='button';b.className='quiet calm-switch';b.setAttribute('role','switch');
+  const paint=()=>{const on=document.documentElement.hasAttribute('data-calm');b.setAttribute('aria-checked',on);b.textContent='Calm mode: '+(on?'on':'off');};
+  b.onclick=()=>{const on=!document.documentElement.hasAttribute('data-calm');document.documentElement.toggleAttribute('data-calm',on);
+    try{localStorage.setItem('buk-calm',on?'1':'0')}catch(e){}
+    if(on)document.getAnimations().forEach(a=>{try{a.finish()}catch(e){a.cancel()}});
+    document.querySelectorAll('.calm-switch').forEach(x=>x.paint());};
+  b.paint=paint;paint();
+  const group=document.createElement('span');group.className='switches';t.before(group);group.append(b,t);
+});
 const ready=init();
 
 // ---- PWA: service worker and install prompt ----
@@ -1674,7 +1773,8 @@ function busy(on){
     timer = setTimeout(()=>{ stop(); b.dataset.armed = '1'; b.click(); delete b.dataset.armed; }, 1000);
   };
   document.addEventListener('pointerdown', e=>{ const b = e.target.closest(SEL); if(b && e.button === 0) start(b); });
-  ['pointerup','pointercancel','keyup','focusout'].forEach(n => document.addEventListener(n, stop));
+  ['pointerup','pointercancel','keyup'].forEach(n => document.addEventListener(n, stop));
+  document.addEventListener('focusout', e=>{ if(e.target === el) stop(); });
   document.addEventListener('pointermove', e=>{ if(el && e.buttons && document.elementFromPoint(e.clientX, e.clientY) !== el) stop(); });
   document.addEventListener('keydown', e=>{
     const b = e.target.closest?.(SEL);

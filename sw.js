@@ -1,5 +1,5 @@
 // Network-first for the app shell, with a real cache fallback for offline and HTTP errors.
-const CACHE='buk-shell-v4';
+const CACHE='buk-shell-v8';
 const SHELL=['./','index.html','subjects.html','notes.html','diary.html','app.css','app.js','manifest.json','icon-192.png','icon-512.webp','preview.webp'];
 const SHELL_URLS = SHELL.map(path => new URL(path, self.registration.scope).href);
 

@@ -22,6 +22,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="shortcut icon" type="image/png" href="icon-192.png">
 <link rel="stylesheet" href="app.css">
+<script>try{var c=localStorage.getItem('buk-calm');if(c==='1'||(c===null&&matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.setAttribute('data-calm','')}catch(e){}</script>
 </head>
 <body data-page="home">
 
@@ -35,28 +36,10 @@
   <p class="tagline">So you never lose Record!</p>
   <h1 id="hero" data-decode>Know where every subject stands.</h1>
   <p class="lede">Chapters, daily notes and class tasks in one book, saved on your device first.</p>
-  <button type="button" class="enter" onclick="openBook()">Open your Buk</button>
-  <figure class="preview-card"><img src="preview.webp" alt="Buk app preview showing chapters, daily notes, and tasks"></figure>
-  <nav class="hub" aria-label="Sections">
-    <a href="subjects.html">Subjects</a>
-    <a href="notes.html">Daily notes</a>
-    <a href="diary.html">Diary</a>
-  </nav>
-  <div class="sync-drawer" id="split">
-    <button type="button" class="trigger" aria-expanded="false" aria-controls="sync-tray" onclick="splitSync()">Sync &amp; backup</button>
-    <div class="sync-tray" id="sync-tray" role="group" aria-label="Sync options">
-      <button type="button" onclick="syncPick('google')">Cloud sync</button>
-      <button type="button" onclick="syncPick('file')">Local file</button>
-      <button type="button" onclick="syncPick('backup')">Download copy</button>
-      <button type="button" class="quiet" onclick="splitSync(false)">Close</button>
-    </div>
-  </div>
-  <div class="shelf" role="region" aria-roledescription="carousel" aria-label="Subject progress">
-    <div class="car" id="car" aria-live="polite"></div>
-    <div class="car-nav">
-      <button type="button" class="quiet" onclick="spin(-1)">Previous subject</button>
-      <button type="button" class="quiet" onclick="spin(1)">Next subject</button>
-    </div>
+  <div class="dash">
+    <section class="tile t-sub" id="t-subjects"><h2><a href="subjects.html">Subjects</a></h2><div class="one"><button type="button" class="turn" data-d="-1" aria-label="Previous subject"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><ul id="d-subjects" aria-live="polite"></ul><button type="button" class="turn" data-d="1" aria-label="Next subject"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div></section>
+    <section class="tile t-note" id="t-notes"><h2><a href="notes.html">Daily notes</a></h2><ul id="d-notes"></ul></section>
+    <section class="tile t-task" id="t-tasks"><h2><a href="diary.html">Assignments</a></h2><ul id="d-tasks"></ul></section>
   </div>
 </section>
 
