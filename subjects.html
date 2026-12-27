@@ -15,9 +15,10 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Buk">
 <meta property="og:description" content="So you never lose Record!">
-<meta property="og:image" content="preview.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="https://sighingcoder.github.io/Buk/preview.png">
+<meta name="twitter:image" content="https://sighingcoder.github.io/Buk/preview.png">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="shortcut icon" type="image/png" href="icon-192.png">
@@ -42,17 +43,30 @@
   <div class="gate" id="gate">
     <div id="gate-choice" style="display:none;">
       <h2>Set up your Buk</h2>
-      <p>Choose once — the app remembers it and won't ask again. You can connect or change Cloud sync any time from "Sync settings" at the bottom of the app.</p>
+      <p>Choose once — the app remembers it and won't ask again. You can connect or change Cloud sync any time from Settings (the cog at the top right).</p>
       <div class="mode-row">
         <button type="button" class="btn-main" onclick="chooseOnline()">Sign in with Google</button>
         <button type="button" class="btn-main btn-alt" onclick="chooseLocal()">Continue locally</button>
       </div>
       <div class="status-line" id="choice-status"></div>
-      <div class="warn">Your logbook is always saved on this device first. When you’re signed in, changes sync while you’re online.</div>
+      <div class="warn">Your Buk is always saved on this device first. When you’re signed in, changes sync while you’re online.</div>
     </div>
-    <div id="gate-loading">
-      <div class="gate-spinner"></div>
-      <div class="gate-loading-text">Opening your Buk…</div>
+    <div id="gate-loading" aria-live="polite" aria-busy="true">
+      <div class="loading-heading">Opening your Buk…</div>
+      <div class="skeleton-stack" aria-hidden="true">
+        <div class="skeleton-line skeleton-title"></div>
+        <div class="skeleton-line skeleton-copy"></div>
+        <div class="skeleton-card">
+          <div class="skeleton-line skeleton-medium"></div>
+          <div class="skeleton-line skeleton-wide"></div>
+          <div class="skeleton-line skeleton-short"></div>
+        </div>
+        <div class="skeleton-card skeleton-card-small">
+          <div class="skeleton-line skeleton-medium"></div>
+          <div class="skeleton-line skeleton-wide"></div>
+        </div>
+      </div>
+      <div class="gate-loading-text">Preparing your saved records and checking sync…</div>
     </div>
     <div id="gate-settings" style="display:none;">
       <h2>Sync settings</h2>
@@ -76,7 +90,7 @@
     </div>
     <div id="gate-file" style="display:none;">
       <h2>Choose your local file</h2>
-      <p>Your logbook is also kept as a real <code>.json</code> file on this computer, updated every time you change something — online or offline. Create <code>logbook-data.json</code> (for example next to this app) or open one you already have. You pick it once; the browser remembers it and may ask you to allow access again with a single click when you open the app.</p>
+      <p>Your Buk is also kept as a real <code>.json</code> file on this computer, updated every time you change something — online or offline. Create <code>logbook-data.json</code> (for example next to this app) or open one you already have. You pick it once; the browser remembers it and may ask you to allow access again with a single click when you open the app.</p>
       <div class="mode-row">
         <button type="button" class="btn-main" onclick="pickNewFile()">Create new file</button>
         <button type="button" class="btn-main btn-alt" onclick="pickExistingFile()">Open existing file</button>
@@ -86,7 +100,7 @@
     </div>
     <div id="gate-form" style="display:none;">
       <h2>Sign in to sync</h2>
-      <p>Your logbook is saved on this device first, then synced to your Google account.</p>
+      <p>Your Buk is saved on this device first, then synced to your Google account.</p>
       <button type="button" class="btn-main" onclick="connectGoogle()">Continue with Google</button>
       <div><button type="button" class="link-btn" onclick="backFromStep()">&larr; Back</button></div>
       <div class="status-line" id="gate-status" role="status"></div>
@@ -97,10 +111,6 @@
     <div class="tabs" id="tabs-bar"></div>
     <div id="views-container" role="tabpanel"></div>
     <div class="footer-note" id="file-path-note"></div>
-    <div class="footer-note">
-      <button type="button" onclick="downloadBackup()">Download backup (.json)</button>
-      <button type="button" onclick="openSettings()">Sync settings</button>
-    </div>
   </div>
 </div>
 </main>

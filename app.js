@@ -82,7 +82,7 @@ function odometer(key, value){
     const d = Number(ch);
     const pd = /\d/.test(pCh) ? Number(pCh) : d;
     const digits = '0123456789'.split('').map(n=>`<span>${n}</span>`).join('');
-    return `<span class="odo-col" data-from="${pd}" data-to="${d}"><span class="odo-track" style="transform:translateY(-${pd * 1.15}em)">${digits}</span></span>`;
+    return `<span class="odo-col" data-from="${pd}" data-to="${d}"><span class="odo-track" style="transform:translateY(calc(var(--odo-lh) * -${pd}))">${digits}</span></span>`;
   }).join('');
   return `<span class="num odo" aria-label="${escapeHtml(str)}">${cols}</span>`;
 }
@@ -94,7 +94,7 @@ function animateOdometers(root = document){
     const track = col.firstElementChild;
     if(!track) return;
     requestAnimationFrame(()=>{
-      track.style.transform = `translateY(-${to * 1.15}em)`;
+      track.style.transform = `translateY(calc(var(--odo-lh) * -${to}))`;
     });
   });
 }
@@ -498,7 +498,7 @@ function renderSyncStatus(){
   } else {
     lines.push([FAINT, FS_SUPPORTED ? 'Saved in this browser (no local file chosen).' : "Saved in this browser (this browser can't write a local file; Chrome, Edge or Brave can)."]);
   }
-  note.innerHTML = lines.map(l=>'<div style="color:'+l[0]+'">'+l[1]+'</div>').join('');
+  note.innerHTML = lines.map(l=>'<div class="sync-line" style="--c:'+l[0]+'">'+l[1]+'</div>').join('');
 }
 
 function downloadBackup(){
@@ -1428,6 +1428,7 @@ document.addEventListener('pointerdown',e=>{
   const wrap = !grip ? el.parentNode : null;
   if(wrap) wrap.classList.add('dragging');
 
+  const actW=grip?0:el.previousElementSibling.offsetWidth;
   const move=v=>{
     if(grip){
       el.classList.add('lift');
@@ -1437,11 +1438,11 @@ document.addEventListener('pointerdown',e=>{
       const at=to?rows.indexOf(to):rows.length;
       rows.forEach((r,i)=>{r.classList.toggle('gap-up',i<at);r.classList.toggle('gap-down',i>=at);});
     }else{
-      dx=Math.max(-152,Math.min(0,open+v.clientX-x));
+      dx=Math.max(-actW,Math.min(0,open+v.clientX-x));
       el.style.translate=dx+'px';
       const a=el.previousElementSibling;
       a.style.visibility='visible';
-      a.style.setProperty('--p',(-dx/152).toFixed(3));
+      a.style.setProperty('--p',(-dx/actW).toFixed(3));
     }
   };
   const up=()=>{
@@ -1452,7 +1453,7 @@ document.addEventListener('pointerdown',e=>{
       if(el.classList.contains('lift')){l.insertBefore(el,to);saveOrder(l);}
       [...l.children].forEach(r=>{r.classList.remove('lift','gap-up','gap-down');r.style.translate='';});
     }else{
-      const keep=dx<-70;
+      const keep=dx<-actW/2;
       el.dataset.open=keep?'1':'';
       el.style.translate=keep?'-152px':'';
       const a=el.previousElementSibling;
@@ -1657,13 +1658,42 @@ landing=function(){
   fill('d-notes',notes,'No notes yet.');
   fill('d-tasks',tasks,'Nothing pending.');
 };
+/* ---- settings tile ---- */
+const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2"/></svg>';
+const settings=document.createElement('dialog');settings.className='settings';settings.setAttribute('aria-labelledby','settings-h');
+settings.innerHTML='<div class="sheet"><div class="sheet-head"><h2 id="settings-h">Settings</h2><button type="button" class="shut">Close</button></div><section><h3>Appearance</h3><div class="row look"></div></section><section><h3>Your records</h3><div class="row"><button type="button" class="s-sync">Sync settings</button><button type="button" class="s-backup">Download backup (.json)</button></div></section><section><h3>Help</h3><div class="row tutorial-slot"></div></section></div>';
+document.body.append(settings);
+const sheet=settings.firstElementChild;let cogFrom=null,closing=false;
+function morph(back){
+  const a=cogFrom.getBoundingClientRect(),b=sheet.getBoundingClientRect();
+  const small={transform:`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`,borderRadius:'50%',opacity:.2};
+  const big={transform:'none',borderRadius:'20px',opacity:1};
+  return sheet.animate(back?[big,small]:[small,big],{duration:back?220:340,easing:'cubic-bezier(.3,.7,.2,1)',fill:back?'forwards':'none'});
+}
+function openPanel(cog){cogFrom=cog;settings.classList.remove('leaving');settings.showModal();cog.setAttribute('aria-expanded','true');if(!calm.matches)morph(false);}
+async function closePanel(){
+  if(!settings.open||closing)return;closing=true;
+  if(!calm.matches){settings.classList.add('leaving');const m=morph(true);await m.finished;settings.close();m.cancel();}else settings.close();
+  cogFrom.setAttribute('aria-expanded','false');cogFrom.focus();closing=false;
+}
+settings.addEventListener('cancel',e=>{e.preventDefault();closePanel();});
+settings.addEventListener('click',e=>{if(e.target===settings)closePanel();});
+settings.addEventListener('keydown',e=>e.stopPropagation());
+settings.querySelector('.shut').onclick=closePanel;
+settings.querySelector('.s-backup').onclick=()=>downloadBackup();
+settings.querySelector('.s-sync').onclick=async()=>{
+  await closePanel();
+  if(PAGE==='home'){view(false);document.getElementById('gate').style.display='block';}
+  if(localStorage.getItem(LS_SETUP))openSettings();
+};
+settings.querySelector('.tutorial-slot').addEventListener('click',()=>{settings.close();cogFrom.setAttribute('aria-expanded','false');},true);
 /* ---- first-time walkthrough ---- */
 const TOURS={
- home:[['#t-subjects','Subjects','Use the arrows to move between subjects. Select the tile to open it.'],['#t-notes','Daily notes','Your latest entries. Select the tile to write more.'],['#t-tasks','Assignments','Your pending work. Select the tile to open your diary.'],['#landing .theme','Theme','Switch between dark and light.']],
+ home:[['#t-subjects','Subjects','Use the arrows to move between subjects. Select the tile to open it.'],['#t-notes','Daily notes','Your latest entries. Select the tile to write more.'],['#t-tasks','Assignments','Your pending work. Select the tile to open your diary.'],['#landing .cog','Settings','Theme, calm mode, sync, backup and this tutorial.']],
  subject:[['#tabs-bar','Subjects and Overview','Add a subject with “New tab”. Overview shows them together.'],['#views-container','Chapters','Add chapters, set a status, open one for notes and subtopics, reorder or remove it.']],
  notes:[['#tabs-bar','Notebooks','Each tab is a separate notebook.'],['#views-container','Entries','Write an entry and save it. Past entries stay listed below.']],
  diary:[['#tabs-bar','Diaries','Keep tasks in one or more diaries.'],['#views-container','Tasks','Add a task with a subject and due date, tick it when done, or filter the list.']]};
-if(PAGE!=='home')TOURS[PAGE].push(['.arrow.next','Move between pages','The arrows, or your left and right keys, go between Subjects, Daily notes and Diary.'],['.top','Home and theme','Return to the dashboard or change the theme.'],['#app > .footer-note:last-child','Backup and sync','Download your records or change sync settings.']);
+if(PAGE!=='home')TOURS[PAGE].push(['.arrow.next','Move between pages','The arrows, or your left and right keys, go between Subjects, Daily notes and Diary.'],['.cog','Settings','Theme, calm mode, sync, backup and this tutorial.'],['.top','Home','Return to the landing page.']);
 const seenKey='buk-tour-'+PAGE, shown=s=>{const e=document.querySelector(s);return e&&e.getClientRects().length?e:null;};
 function startTour(){
   const steps=TOURS[PAGE].filter(s=>shown(s[0]));if(!steps.length||document.querySelector('.tour'))return false;
@@ -1682,7 +1712,7 @@ function startTour(){
   dlg.addEventListener('cancel',end);dlg.addEventListener('keydown',e=>e.stopPropagation());
   addEventListener('resize',place);addEventListener('scroll',place);dlg.showModal();show();return true;
 }
-document.querySelectorAll('.hub, #app > .footer-note:last-child').forEach(h=>{const b=document.createElement('button');b.type='button';b.textContent='Show tutorial';b.onclick=startTour;h.append(b);});
+document.querySelectorAll('.tutorial-slot').forEach(h=>{const b=document.createElement('button');b.type='button';b.textContent='Show tutorial';b.onclick=startTour;h.append(b);});
 if(!localStorage.getItem(seenKey)){const wait=setInterval(()=>{if(shown(PAGE==='home'?'.dash':'#tabs-bar')&&!document.querySelector('.modal-overlay.open')&&startTour())clearInterval(wait);},700);}
 if(PAGE==='home'){
   let sliding=false;
@@ -1707,7 +1737,6 @@ if(PAGE==='home'){
   addEventListener('pageshow',()=>document.querySelectorAll('.grow').forEach(e=>e.remove()));
   landing();
 }
-const swarm=document.createElement('div');swarm.className='swarm';swarm.setAttribute('aria-hidden','true');swarm.innerHTML='<i></i><i></i><i></i><i></i>';document.body.prepend(swarm);
 /* ---- calm mode ---- */
 document.querySelectorAll('.theme').forEach(t=>{
   const b=document.createElement('button');b.type='button';b.className='quiet calm-switch';b.setAttribute('role','switch');
@@ -1719,6 +1748,15 @@ document.querySelectorAll('.theme').forEach(t=>{
   b.paint=paint;paint();
   const group=document.createElement('span');group.className='switches';t.before(group);group.append(b,t);
 });
+document.querySelectorAll('.switches').forEach((g,i)=>{
+  const cog=document.createElement('button');cog.type='button';cog.className='cog';cog.innerHTML=COG;
+  cog.setAttribute('aria-label','Settings');cog.title='Settings';cog.setAttribute('aria-haspopup','dialog');cog.setAttribute('aria-expanded','false');
+  cog.onclick=()=>openPanel(cog);g.before(cog);
+  if(i)g.remove();else settings.querySelector('.look').append(g);
+});
+/* remember whether the mouse/touch or the keyboard was used last, so focus moved by script rings only for keyboards */
+document.addEventListener('pointerdown',()=>document.documentElement.setAttribute('data-pointer',''),true);
+document.addEventListener('keydown',()=>document.documentElement.removeAttribute('data-pointer'),true);
 const ready=init();
 
 // ---- PWA: service worker and install prompt ----

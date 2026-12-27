@@ -1,6 +1,6 @@
 // Network-first for the app shell, with a real cache fallback for offline and HTTP errors.
-const CACHE='buk-shell-v9';
-const SHELL=['./','index.html','subjects.html','notes.html','diary.html','app.css','app.js','manifest.json','icon-192.png','icon-512.webp','preview.webp'];
+const CACHE='buk-shell-v13';
+const SHELL=['./','index.html','subjects.html','notes.html','diary.html','app.css','app.js','manifest.json','icon-192.png','icon-512.webp'];
 const SHELL_URLS = SHELL.map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener('install', event => {
@@ -31,24 +31,23 @@ self.addEventListener('fetch', event => {
   if(request.method !== 'GET') return;
   const url = new URL(request.url);
   if(url.origin !== self.location.origin) return;
-  const isShell = SHELL_URLS.includes(url.href);
-  const isAppNavigation = request.mode === 'navigate' && SHELL_URLS.includes(url.href);
-  if(!isShell && !isAppNavigation) return;
+  url.search = url.hash = "";
+  if(!SHELL_URLS.includes(url.href)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cacheKey = isAppNavigation ? new URL('./', self.registration.scope).href : url.href;
+    const fallbackFor = async () => await cache.match(url.href) || (request.mode === "navigate" ? cache.match(SHELL_URLS[0]) : undefined);
     try {
       const response = await fetch(request);
       if(response && response.ok && response.type !== 'opaque') {
         // Cache only successful same-origin shell responses; never replace good cache with an error page.
-        if(isShell) await cache.put(url.href, response.clone());
+        await cache.put(url.href, response.clone());
         return response;
       }
-      const fallback = await caches.match(url.href) || await caches.match(cacheKey);
+      const fallback = await fallbackFor();
       return fallback || response;
     } catch(error) {
-      const fallback = await caches.match(url.href) || await caches.match(cacheKey);
+      const fallback = await fallbackFor();
       return fallback || Response.error();
     }
   })());
