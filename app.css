@@ -807,7 +807,8 @@ html[data-pointer] button:focus,html[data-pointer] a:focus,html[data-pointer] [t
 .bubble{position:absolute;right:0;top:calc(100% + 6px);z-index:2;max-width:100%;padding:8px 12px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px;visibility:hidden;opacity:0;transition:opacity .2s,visibility .2s}
 .why:hover~.bubble,.why:focus~.bubble,.bubble:hover{visibility:visible;opacity:1}
 /* ---- bonita mode: the old colours, light theme only ---- */
-html:not([data-theme="light"]) .bonita-row{display:none}
+.bonita-switch[aria-disabled="true"]{filter:grayscale(1);opacity:.55;cursor:not-allowed}.bonita-switch small{display:block;font-size:12px;font-weight:400}
+.bonita-switch{flex-direction:column}
 .swarm{display:none}
 html[data-theme="light"][data-bonita],html[data-theme="light"][data-bonita] .tour,html[data-theme="light"][data-bonita] .settings{filter:none}
 html[data-theme="light"][data-bonita] body{background:transparent}

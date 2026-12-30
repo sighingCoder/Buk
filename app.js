@@ -1793,8 +1793,18 @@ document.addEventListener('keydown',()=>document.documentElement.removeAttribute
   const look=settings.querySelector('.switches'),calmBtn=look.querySelector('.calm-switch');
   const bon=document.createElement('button');bon.type='button';bon.className='bonita-switch';bon.setAttribute('role','switch');
   const paint=()=>{const on=document.documentElement.hasAttribute('data-bonita');bon.setAttribute('aria-checked',on);bon.textContent='Bonita mode: '+(on?'on':'off');};
-  bon.onclick=()=>{const on=document.documentElement.toggleAttribute('data-bonita');try{localStorage.setItem('buk-bonita',on?'1':'0')}catch(e){}paint();};
-  paint();look.append(bon);
+  bon.onclick=()=>{if(bon.getAttribute('aria-disabled')==='true')return;const on=document.documentElement.toggleAttribute('data-bonita');try{localStorage.setItem('buk-bonita',on?'1':'0')}catch(e){}paint();};
+  look.append(bon);
+  const root=document.documentElement;
+  const gate=()=>{
+    const calmOn=root.hasAttribute('data-calm');
+    if(calmOn&&root.hasAttribute('data-bonita')){root.removeAttribute('data-bonita');try{localStorage.setItem('buk-bonita','0')}catch(e){}}
+    const why=calmOn?'Off while Calm mode is on':root.getAttribute('data-theme')!=='light'?'Light theme only':'';
+    bon.setAttribute('aria-disabled',!!why);paint();
+    if(why)bon.append(Object.assign(document.createElement('small'),{textContent:why}));
+  };
+  new MutationObserver(gate).observe(root,{attributes:true,attributeFilter:['data-theme','data-calm']});
+  gate();
   [[calmBtn,'calm','Reduces motion for sensitive people.'],[bon,'bonita','Bored? Make things colorful']].forEach(([btn,key,text])=>{
     const row=document.createElement('div');row.className='opt '+key+'-row';
     const q=document.createElement('button');q.type='button';q.className='why';q.textContent='?';q.setAttribute('aria-label','About '+key+' mode');q.setAttribute('aria-describedby','tip-'+key);
