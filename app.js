@@ -364,6 +364,11 @@ function mergeStates(a, b){
     out.tabs.push(t);
   });
 
+  out.tabs=out.tabs.map(t=>{
+    const newest=[...a.tabs,...b.tabs].filter(o=>o.id===t.id&&o.am).sort((p,q)=>q.am-p.am)[0];
+    return newest?{...t,archived:newest.archived,am:newest.am}:t;
+  });
+
   out.tabs.forEach(t=>{
     if(t.type === 'subject'){
       const map = new Map();
@@ -1640,7 +1645,7 @@ const ago=ms=>{if(!ms)return 'No changes yet';const n=Math.round((new Date().set
 let at=0;
 landing=function(){
   if(!document.querySelector('.dash'))return;
-  const d=state.tabs.length?state:(loadLocal()||state), of=type=>d.tabs.filter(t=>t.type===type), x=escapeHtml;
+  const d=state.tabs.length?state:(loadLocal()||state), of=type=>d.tabs.filter(t=>t.type===type&&!t.archived), x=escapeHtml;
   const subjects=of('subject').map(t=>{const c=d.subjects[t.id]||[];
     const pct=c.length?Math.round(c.reduce((a,k)=>a+(WEIGHT[k.status]||0),0)/c.length):0;
     const last=Math.max(0,t.m||0,...c.flatMap(k=>[k.m||0,...(k.subtopics||[]).map(s=>s.m||0)]));
@@ -1687,9 +1692,34 @@ settings.querySelector('.s-sync').onclick=async()=>{
   if(localStorage.getItem(LS_SETUP))openSettings();
 };
 settings.querySelector('.tutorial-slot').addEventListener('click',()=>{settings.close();cogFrom.setAttribute('aria-expanded','false');},true);
+/* ---- archive and what's new ---- */
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const without=fn=>function(...a){const all=state.tabs;state.tabs=all.filter(t=>!t.archived);try{return fn.apply(this,a)}finally{state.tabs=all}};
+if(PAGE==='subject'){renderTabs=without(renderTabs);renderActiveView=without(renderActiveView);}
+settings.querySelector('.tutorial-slot').parentElement.insertAdjacentHTML('beforebegin',
+ '<details class="d-arch"><summary>Archive</summary><ul></ul></details>');
+const arch=settings.querySelector('.d-arch ul');
+function paintArchive(){
+  const list=state.tabs.filter(t=>t.type==='subject');
+  arch.innerHTML=list.map(t=>`<li><span>${escapeHtml(t.name)}${t.archived?' (archived)':''}</span><button type="button" data-id="${escapeHtml(t.id)}">${t.archived?'Restore':'Archive'}</button></li>`).join('')||'<li>No subjects yet.</li>';
+}
+function setArchived(t,on){t.archived=on;t.am=Date.now();}
+function redraw(){if(PAGE==='subject'){renderTabs();renderActiveView();}if(PAGE==='home')landing();}
+arch.onclick=e=>{const t=state.tabs.find(t=>t.id===e.target.dataset.id);if(!t)return;setArchived(t,!t.archived);writeState();paintArchive();redraw();};
+settings.querySelector('.d-arch').addEventListener('toggle',paintArchive);
+const VERSION='2027.1';
+if(!localStorage.getItem('buk-version')){
+  if(localStorage.getItem('logbook-setup')){
+    ['home','subject','notes','diary'].forEach(k=>localStorage.setItem('buk-tour-'+k,'1'));
+    const news=document.createElement('dialog');news.className='news';news.setAttribute('aria-labelledby','news-h');
+    news.innerHTML='<h2 id="news-h">What’s new in Buk</h2><ul><li>Subject statuses have their colours back.</li><li>Archive subjects that can wait.</li><li>Bonita mode adds colour in the light theme.</li></ul><form method="dialog"><button class="primary">Got it</button></form>';
+    document.body.append(news);news.showModal();
+  }
+  localStorage.setItem('buk-version',VERSION);
+}
 /* ---- first-time walkthrough ---- */
 const TOURS={
- home:[['#t-subjects','Subjects','Use the arrows to move between subjects. Select the tile to open it.'],['#t-notes','Daily notes','Your latest entries. Select the tile to write more.'],['#t-tasks','Assignments','Your pending work. Select the tile to open your diary.'],['#landing .cog','Settings','Theme, calm mode, sync, backup and this tutorial.']],
+ home:[['#t-subjects','Subjects','Use the arrows to move between subjects. Select the tile to open it.'],['#t-notes','Daily notes','Your latest entries. Select the tile to write more.'],['#t-tasks','Assignments','Your pending work. Select the tile to open your diary.'],['#landing .cog','Try it: open Settings','Select the highlighted cog to finish. Theme, archive and backup live there.','try']],
  subject:[['#tabs-bar','Subjects and Overview','Add a subject with “New tab”. Overview shows them together.'],['#views-container','Chapters','Add chapters, set a status, open one for notes and subtopics, reorder or remove it.']],
  notes:[['#tabs-bar','Notebooks','Each tab is a separate notebook.'],['#views-container','Entries','Write an entry and save it. Past entries stay listed below.']],
  diary:[['#tabs-bar','Diaries','Keep tasks in one or more diaries.'],['#views-container','Tasks','Add a task with a subject and due date, tick it when done, or filter the list.']]};
@@ -1704,12 +1734,12 @@ function startTour(){
   const place=()=>{const r=shown(steps[i][0]).getBoundingClientRect(),top=Math.max(8,r.top-6),bottom=Math.min(innerHeight-8,r.bottom+6);
     Object.assign(spot.style,{left:r.left-6+'px',top:top+'px',width:r.width+12+'px',height:bottom-top+'px'});
     const h=card.offsetHeight,y=bottom+12+h<innerHeight?bottom+12:top-h-12>8?top-h-12:innerHeight-h-12;card.style.top=y+'px';};
-  const show=()=>{const [s,t,p]=steps[i];shown(s).scrollIntoView({block:'center'});card.querySelector('h2').textContent=t;card.querySelector('p').textContent=p;card.querySelector('small').textContent=(i+1)+' of '+steps.length;back.hidden=!i;next.textContent=i===steps.length-1?'Finish':'Next';place();next.focus();};
+  let doing=false;const show=()=>{const [s,t,p,must]=steps[i];doing=!!must;skip.hidden=next.hidden=doing;spot.tabIndex=doing?0:-1;spot.setAttribute('role',doing?'button':'presentation');spot.setAttribute('aria-label',doing?t:'');spot.onclick=doing?()=>{const el=shown(s);end();el.click();}:null;spot.onkeydown=doing?k=>{if(k.key==='Enter'||k.key===' '){k.preventDefault();spot.click();}}:null;shown(s).scrollIntoView({block:'center'});card.querySelector('h2').textContent=t;card.querySelector('p').textContent=p;card.querySelector('small').textContent=(i+1)+' of '+steps.length;back.hidden=!i;next.textContent=i===steps.length-1?'Finish':'Next';place();(doing?spot:next).focus();};
   const end=e=>{e?.preventDefault();localStorage.setItem(seenKey,'1');removeEventListener('resize',place);removeEventListener('scroll',place);dlg.classList.add('leaving');setTimeout(()=>dlg.remove(),calm.matches?0:280);};
   const turn=d=>{if(i+d>=steps.length)return end();card.classList.add('fade');setTimeout(()=>{i+=d;show();card.classList.remove('fade');},calm.matches?0:180);};
   let busy=false;const once=d=>{if(busy)return;busy=true;turn(d);setTimeout(()=>busy=false,calm.matches?0:200);};
   skip.onclick=end;back.onclick=()=>once(-1);next.onclick=()=>once(1);
-  dlg.addEventListener('cancel',end);dlg.addEventListener('keydown',e=>e.stopPropagation());
+  dlg.addEventListener('cancel',e=>{if(doing)e.preventDefault();else end(e);});dlg.addEventListener('keydown',e=>e.stopPropagation());
   addEventListener('resize',place);addEventListener('scroll',place);dlg.showModal();show();return true;
 }
 document.querySelectorAll('.tutorial-slot').forEach(h=>{const b=document.createElement('button');b.type='button';b.textContent='Show tutorial';b.onclick=startTour;h.append(b);});
@@ -1757,7 +1787,30 @@ document.querySelectorAll('.switches').forEach((g,i)=>{
 /* remember whether the mouse/touch or the keyboard was used last, so focus moved by script rings only for keyboards */
 document.addEventListener('pointerdown',()=>document.documentElement.setAttribute('data-pointer',''),true);
 document.addEventListener('keydown',()=>document.documentElement.removeAttribute('data-pointer'),true);
+/* ---- bonita mode and help bubbles ---- */
+{
+  const swarm=document.createElement('div');swarm.className='swarm';swarm.setAttribute('aria-hidden','true');swarm.innerHTML='<i></i><i></i><i></i><i></i>';document.body.prepend(swarm);
+  const look=settings.querySelector('.switches'),calmBtn=look.querySelector('.calm-switch');
+  const bon=document.createElement('button');bon.type='button';bon.className='bonita-switch';bon.setAttribute('role','switch');
+  const paint=()=>{const on=document.documentElement.hasAttribute('data-bonita');bon.setAttribute('aria-checked',on);bon.textContent='Bonita mode: '+(on?'on':'off');};
+  bon.onclick=()=>{const on=document.documentElement.toggleAttribute('data-bonita');try{localStorage.setItem('buk-bonita',on?'1':'0')}catch(e){}paint();};
+  paint();look.append(bon);
+  [[calmBtn,'calm','Reduces motion for sensitive people.'],[bon,'bonita','Bored? Make things colorful']].forEach(([btn,key,text])=>{
+    const row=document.createElement('div');row.className='opt '+key+'-row';
+    const q=document.createElement('button');q.type='button';q.className='why';q.textContent='?';q.setAttribute('aria-label','About '+key+' mode');q.setAttribute('aria-describedby','tip-'+key);
+    q.onclick=()=>q.focus();
+    const tip=document.createElement('span');tip.className='bubble';tip.id='tip-'+key;tip.setAttribute('role','tooltip');tip.textContent=text;
+    btn.before(row);row.append(btn,q,tip);
+  });
+}
 const ready=init();
+/* carry over subjects archived before archive synced */
+ready.then(()=>{
+  let old=[];try{old=JSON.parse(localStorage.getItem('buk-archive'))||[]}catch(e){}
+  const hit=state.tabs.filter(t=>old.includes(t.id));if(!hit.length)return;
+  hit.forEach(t=>{t.archived=true;t.am=Date.now();});writeState();localStorage.removeItem('buk-archive');
+  if(PAGE==='subject'){renderTabs();renderActiveView();}if(PAGE==='home')landing();
+});
 
 // ---- PWA: service worker and install prompt ----
 (function pwa(){

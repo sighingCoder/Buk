@@ -799,3 +799,34 @@ html[data-calm] .cog:hover svg,html[data-calm] .cog:focus-visible svg{rotate:non
 /* focus ring: keyboard only. #main only receives focus from script, so it never needs one. */
 #main:focus,#main:focus-visible{outline:none}
 html[data-pointer] button:focus,html[data-pointer] a:focus,html[data-pointer] [tabindex]:focus{outline:none}
+
+/* ---- help bubbles ---- */
+.sheet .opt{display:flex;gap:8px;position:relative}
+.opt>[role=switch]{flex:1}
+.why{flex:none;width:44px;padding:0;border-radius:50%;font-weight:700;cursor:help}
+.bubble{position:absolute;right:0;top:calc(100% + 6px);z-index:2;max-width:100%;padding:8px 12px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px;visibility:hidden;opacity:0;transition:opacity .2s,visibility .2s}
+.why:hover~.bubble,.why:focus~.bubble,.bubble:hover{visibility:visible;opacity:1}
+/* ---- bonita mode: the old colours, light theme only ---- */
+html:not([data-theme="light"]) .bonita-row{display:none}
+.swarm{display:none}
+html[data-theme="light"][data-bonita],html[data-theme="light"][data-bonita] .tour,html[data-theme="light"][data-bonita] .settings{filter:none}
+html[data-theme="light"][data-bonita] body{background:transparent}
+html[data-theme="light"][data-bonita] .swarm{display:block;position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.swarm i{position:absolute;width:70vmax;height:70vmax;margin:-35vmax;border-radius:50%;background:radial-gradient(closest-side,rgb(var(--c)/.3),rgb(var(--c)/.12) 55%,transparent);animation:spread 1.4s cubic-bezier(.2,.8,.2,1) both,drift 18s steps(432) 1.4s infinite alternate}
+.swarm i:nth-child(1){left:5%;top:20%;--c:0 200 255}.swarm i:nth-child(2){left:45%;top:0;--c:40 90 255}.swarm i:nth-child(3){left:95%;top:35%;--c:255 70 160}.swarm i:nth-child(4){left:50%;top:100%;--c:0 220 120}
+[data-page=subject] .swarm i{--c:0 200 255}[data-page=subject] .swarm i:nth-child(even){--c:40 90 255}
+[data-page=notes] .swarm i{--c:255 70 160}[data-page=diary] .swarm i{--c:0 220 120}
+@keyframes spread{from{scale:.2;opacity:0}}@keyframes drift{to{translate:8vw -6vh;scale:1.15}}
+
+/* ---- status colours are back; the rest stays monochrome outside bonita ---- */
+html,.tour,.settings{filter:none}
+html:not([data-theme="light"]),html:not([data-bonita]){--accent:#c8c8c8;--cta:#c8c8c8;--on-cta:#111;--on-accent:#111;--hold:#5a5a5a;--ring:#d0d0d0}
+html[data-theme="light"]:not([data-bonita]){--accent:#333;--cta:#333;--on-cta:#fff;--on-accent:#fff;--hold:#bbb;--ring:#333}
+:root{--untouched:#9ca6b5}html[data-theme="light"]{--untouched:#58616e}
+.ring{background:radial-gradient(closest-side,var(--bg) 76%,transparent 78%),conic-gradient(var(--ring,#35d0ff) calc(var(--p)*1%),var(--line) 0)}
+.status-select{border-color:currentColor}
+.spot[role=button]{cursor:pointer}
+.sheet details{margin-top:14px}.sheet summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.sheet ul{list-style:none;margin:0;padding:0}.sheet li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;overflow-wrap:anywhere}
+.sheet form{display:flex;flex-direction:column;gap:8px}.sheet textarea{width:100%}
+.news{width:min(400px,calc(100% - 24px));padding:20px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.news::backdrop{background:rgb(0 0 0/.72)}.news h2{margin:0}.news ul{padding-left:20px}.news form{text-align:right}
